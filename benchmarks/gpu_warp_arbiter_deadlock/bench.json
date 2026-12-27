@@ -1,0 +1,7 @@
+{
+  "top": "gpu_warp_arbiter_deadlock",
+  "rtl": ["gpu_warp_arbiter_deadlock.sv", "rr_arbiter.sv", "simt_stack.sv"],
+  "clock": "clk",
+  "reset": "!rst_n",
+  "formal": {"params": {}, "depth": 12}
+}

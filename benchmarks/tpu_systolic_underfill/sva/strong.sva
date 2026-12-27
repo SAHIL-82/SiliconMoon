@@ -1,0 +1,23 @@
+// The same matrix product, computed directly from the beats the array accepts.
+logic [N-1:0][N-1:0][ACCW-1:0] f_c;
+logic f_complete;  // the tile's last beat has been accepted
+always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        f_c        <= '0;
+        f_complete <= 1'b0;
+    end else if (out_vld && out_rdy) begin
+        f_c        <= '0;
+        f_complete <= 1'b0;
+    end else if (in_vld && in_rdy) begin
+        f_complete <= in_last;
+        for (int i = 0; i < int'(N); i++) begin
+            for (int j = 0; j < int'(N); j++) begin
+                f_c[i][j] <= f_c[i][j] + ACCW'($signed(in_a[i])) * ACCW'($signed(in_b[j]));
+            end
+        end
+    end
+end
+
+// A result is offered only for a complete tile, and it is the product of that tile's beats.
+a_tile_result: assert property (@(posedge clk) disable iff (!rst_n)
+    out_vld |-> f_complete && out_c == f_c);

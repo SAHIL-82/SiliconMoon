@@ -1,0 +1,7 @@
+{
+  "top": "cpu_riscv_div_race",
+  "rtl": ["cpu_riscv_div_race.sv", "div_seq.sv"],
+  "clock": "clk",
+  "reset": "!rst_n",
+  "formal": {"params": {"W": 4}, "depth": 16}
+}

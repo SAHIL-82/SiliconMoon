@@ -1,0 +1,4 @@
+// "A grant made with no credits left does not take the counter below zero." Every op needs a
+// credit, so no such grant exists.
+a_no_underflow: assert property (@(posedge clk) disable iff (!rst_n)
+    |warp_gnt && credits == '0 |=> credits <= CredW'(CREDITS));

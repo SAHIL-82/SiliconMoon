@@ -1,0 +1,7 @@
+{
+  "top": "tpu_systolic_underfill",
+  "rtl": ["tpu_systolic_underfill.sv", "mac_pe.sv", "skew_lane.sv"],
+  "clock": "clk",
+  "reset": "!rst_n",
+  "formal": {"params": {"N": 2, "DW": 2, "ACCW": 6}, "depth": 12}
+}

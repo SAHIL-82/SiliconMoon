@@ -1,0 +1,6 @@
+{
+  "signal": "tpu_systolic_underfill.g_lane[1].u_skew_b.en",
+  "file": "tpu_systolic_underfill.sv",
+  "driver": ".en   (in_rdy || draining)",
+  "summary": "The B skew lanes advance on ready alone, so a DMA bubble inside a tile shifts B against A and the wrong operands meet in the array."
+}

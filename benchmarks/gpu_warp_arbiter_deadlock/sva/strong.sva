@@ -1,0 +1,11 @@
+// Credits held by ops inside the memory unit.
+logic [CredW-1:0] f_memory;
+always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) f_memory <= '0;
+    else f_memory <= f_memory + (mem_vld ? CredW'($countones(mem_tmask)) : '0)
+                              - (rsp_vld ? CredW'(rsp_threads) : '0);
+end
+
+// Every credit is free, held in the issue stage or held in memory. A lost one never comes back.
+a_credits_conserved: assert property (@(posedge clk) disable iff (!rst_n)
+    credits + (iss_vld ? CredW'($countones(iss_tmask)) : '0) + f_memory == CredW'(CREDITS));

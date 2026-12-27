@@ -1,0 +1,3 @@
+// "The credit counter never overflows." It says nothing about credits that go missing.
+a_no_credit_overflow: assert property (@(posedge clk) disable iff (!rst_n)
+    credits <= CredW'(CREDITS));

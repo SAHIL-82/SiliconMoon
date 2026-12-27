@@ -1,0 +1,15 @@
+// The operands as decode handed them over.
+logic [W-1:0] f_rs1, f_rs2;
+always_ff @(posedge clk) begin
+    if (d_vld && d_rdy) begin
+        f_rs1 <= d_rs1;
+        f_rs2 <= d_rs2;
+    end
+end
+
+// RISC-V DIVU/REMU: rs1 = quotient * rs2 + remainder with remainder < rs2, and dividing by
+// zero gives all ones and rs1. The product is widened so that it cannot wrap.
+a_div_result: assert property (@(posedge clk) disable iff (!rst_n)
+    w_vld |-> f_rs2 == '0
+        ? w_quot == '1 && w_rem == f_rs1
+        : {{W{1'b0}}, w_quot} * f_rs2 + w_rem == {{W{1'b0}}, f_rs1} && w_rem < f_rs2);

@@ -1,0 +1,6 @@
+{
+  "signal": "cpu_riscv_div_race.div_posted",
+  "file": "cpu_riscv_div_race.sv",
+  "driver": "div_posted <= (div_posted || (div_op_vld && div_op_rdy)) && x_stall",
+  "summary": "An interrupt that is withdrawn before the trap is entered has already killed the divide, but div_posted stays set, so the divide is not issued again and the reloaded dividend retires as the quotient."
+}

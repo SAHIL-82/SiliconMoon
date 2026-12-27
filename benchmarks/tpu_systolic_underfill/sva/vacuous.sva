@@ -1,0 +1,4 @@
+// "A beat accepted while the result is on offer does not disturb it." No beat is ever accepted
+// then, so the interesting part is never evaluated.
+a_result_stable_under_load: assert property (@(posedge clk) disable iff (!rst_n)
+    out_vld && in_vld && in_rdy |=> $stable(out_c));

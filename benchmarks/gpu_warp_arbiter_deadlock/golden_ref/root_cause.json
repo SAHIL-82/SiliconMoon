@@ -1,0 +1,6 @@
+{
+  "signal": "gpu_warp_arbiter_deadlock.credits_d",
+  "file": "gpu_warp_arbiter_deadlock.sv",
+  "driver": "else if (squash) credits_d = credits_d + CredW'($countones(iss_tmask))",
+  "summary": "Credits refunded by a divergence squash are lost when a memory response returns others in the same cycle. The pool shrinks until a warp with all its threads active can never afford to issue."
+}

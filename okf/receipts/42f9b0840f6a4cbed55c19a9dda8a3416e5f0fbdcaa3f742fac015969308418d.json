@@ -1,0 +1,170 @@
+{
+  "assertion": {
+    "file": "benchmarks/cpu_riscv_div_race/sva/strong.sva",
+    "label": "(unlabelled)",
+    "observes": [
+      "d_rdy",
+      "d_rs1",
+      "d_rs2",
+      "d_vld",
+      "w_quot",
+      "w_rem",
+      "w_vld"
+    ],
+    "sha256": "72ac129e7e06d382c3422a6fe7d0b236f0a8bd98022cd4f3be0ac6325f32a1f5",
+    "text": "a_div_result: assert property (@(posedge clk) disable iff (!rst_n) w_vld |-> f_rs2 == '0 ? w_quot == '1 && w_rem == f_rs1 : {{W{1'b0}}, w_quot} * f_rs2 + w_rem == {{W{1'b0}}, f_rs1} && w_rem < f_rs2);"
+  },
+  "bound": {
+    "depth": 16,
+    "horizon": 0
+  },
+  "checks": {
+    "bmc": "PASS",
+    "constraints_locked": "FAIL",
+    "cover": "PASS",
+    "mutation_kill": "FAIL"
+  },
+  "constraints": {
+    "file": "benchmarks/_staged_referees/cpu_riscv_div_race/formal/constraints.staged/env.sva",
+    "sha256": "710fee38a4859db0f28fd960fabf96cff3dbbb4f7f38569524aa1253c6dff09e"
+  },
+  "created": "2026-12-27T07:38:51+00:00",
+  "design": {
+    "files": {
+      "benchmarks/_staged_referees/cpu_riscv_div_race/golden_ref.staged/rtl/cpu_riscv_div_race.sv": "7918403ec0bcfe5053ebe143ba9e3ca38c3613583dcfe8eb59e44e097845e304",
+      "benchmarks/cpu_riscv_div_race/rtl/div_seq.sv": "a153210f81618e465fc6be369629f594f97cd579946ee54dbb678fa75ad6f6dd"
+    },
+    "params": {
+      "W": "4"
+    },
+    "reset": "!rst_n",
+    "top": "cpu_riscv_div_race"
+  },
+  "mutation": {
+    "kill_rate": 0.364,
+    "killed": 4,
+    "mutants": [
+      {
+        "distance": 0,
+        "file": "cpu_riscv_div_race.sv",
+        "line": 42,
+        "mutated": "assign w_vld = (div_posted) && div_result_vld && !irq;",
+        "operator": "drop-operand",
+        "original": "assign w_vld = x_vld && div_posted && div_result_vld && !irq;",
+        "outcome": "equivalent"
+      },
+      {
+        "distance": 0,
+        "file": "cpu_riscv_div_race.sv",
+        "line": 44,
+        "mutated": "assign d_rdy = (x_stall) && !irq;",
+        "operator": "drop-negation",
+        "original": "assign d_rdy = !x_stall && !irq;",
+        "outcome": "survived"
+      },
+      {
+        "distance": 1,
+        "file": "cpu_riscv_div_race.sv",
+        "line": 43,
+        "mutated": "assign x_stall = (!w_vld) && !trap_enter;",
+        "operator": "drop-operand",
+        "original": "assign x_stall = x_vld && !w_vld && !trap_enter;",
+        "outcome": "survived"
+      },
+      {
+        "distance": 1,
+        "file": "cpu_riscv_div_race.sv",
+        "line": 51,
+        "mutated": "end else if ((d_rdy)) begin",
+        "operator": "drop-operand",
+        "original": "end else if (d_vld && d_rdy) begin",
+        "outcome": "killed"
+      },
+      {
+        "distance": 1,
+        "file": "cpu_riscv_div_race.sv",
+        "line": 52,
+        "mutated": "x_vld <= 1'd0;",
+        "operator": "change-constant",
+        "original": "x_vld <= 1'b1;",
+        "outcome": "survived"
+      },
+      {
+        "distance": 1,
+        "file": "cpu_riscv_div_race.sv",
+        "line": 55,
+        "mutated": "end else if ((x_stall)) begin",
+        "operator": "drop-negation",
+        "original": "end else if (!x_stall) begin",
+        "outcome": "survived"
+      },
+      {
+        "distance": 1,
+        "file": "cpu_riscv_div_race.sv",
+        "line": 56,
+        "mutated": "x_vld <= 1'd1;",
+        "operator": "change-constant",
+        "original": "x_vld <= 1'b0;",
+        "outcome": "killed"
+      },
+      {
+        "distance": 1,
+        "file": "cpu_riscv_div_race.sv",
+        "line": 62,
+        "mutated": "else div_posted <= ((div_posted || (div_op_vld && div_op_rdy))) && !div_kill;",
+        "operator": "drop-operand",
+        "original": "else div_posted <= (div_posted || (div_op_vld && div_op_rdy)) && x_stall && !div_kill;",
+        "outcome": "killed"
+      },
+      {
+        "distance": 2,
+        "file": "cpu_riscv_div_race.sv",
+        "line": 38,
+        "mutated": "assign trap_enter = (f_jump_rdy);",
+        "operator": "drop-operand",
+        "original": "assign trap_enter = irq && f_jump_rdy;",
+        "outcome": "survived"
+      },
+      {
+        "distance": 2,
+        "file": "cpu_riscv_div_race.sv",
+        "line": 40,
+        "mutated": "assign div_op_vld = (!div_posted) && !div_kill;",
+        "operator": "drop-operand",
+        "original": "assign div_op_vld = x_vld && !div_posted && !div_kill;",
+        "outcome": "survived"
+      },
+      {
+        "distance": 2,
+        "file": "div_seq.sv",
+        "line": 38,
+        "mutated": "end else if (((op_vld && op_rdy))) begin",
+        "operator": "drop-operand",
+        "original": "end else if (op_kill || (op_vld && op_rdy)) begin",
+        "outcome": "survived"
+      },
+      {
+        "distance": 2,
+        "file": "div_seq.sv",
+        "line": 40,
+        "mutated": "accum <= accum;",
+        "operator": "lost-update",
+        "original": "accum <= {{W{1'b0}}, op_a};",
+        "outcome": "killed"
+      }
+    ],
+    "required_kill_rate": 0.6,
+    "required_scored": 5,
+    "scored": 11
+  },
+  "oracle": "formal",
+  "reason": "noticed 4 of 11 bugs planted in the logic it observes",
+  "rtl_commit": null,
+  "signature": {
+    "algorithm": "ed25519",
+    "public_key": "5c5e4f8b8bcc7eb894c2d30d7100896eea5d19cb306532754ef996aa5c21f9ab",
+    "value": "WW4xqQLPwkArVEy1n9J/2lb0CIS2zI8FC90ifIXtLfl9CZNpzYLzDyO+tFlXr4zZ/5ExO385GVtyh7svSPaHCg=="
+  },
+  "tool_version": "sby v0.72, yosys 0.72+120",
+  "verdict": "WEAK"
+}

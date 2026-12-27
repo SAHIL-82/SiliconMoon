@@ -1,0 +1,4 @@
+// "Only a completed divide retires, and never while an interrupt is pending." True, and it
+// restates the write-enable without ever looking at the data.
+a_retire_is_clean: assert property (@(posedge clk) disable iff (!rst_n)
+    w_vld |-> div_posted && !irq);

@@ -1,0 +1,4 @@
+// "A divide that finishes in the very cycle its trap is entered still writes back the right
+// result." Retiring and entering a trap exclude each other, so this never checks anything.
+a_result_survives_trap: assert property (@(posedge clk) disable iff (!rst_n)
+    w_vld && trap_enter |-> x_rs2 == '0 || w_rem < x_rs2);
