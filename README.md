@@ -54,7 +54,7 @@ flowchart LR
 | [`engines/cpu_formal/`](engines/cpu_formal) | Splits a pipeline proof into assume-guarantee lemmas, refines it from counterexamples, and re-checks it in a small trusted checker. |
 | [`engines/accel_opt/`](engines/accel_opt) | Searches schedules with a fast yardstick, verifies them in a cycle-level simulator, and audits the winner on held-out workloads. |
 | [`engines/ppa_postsilicon/`](engines/ppa_postsilicon) | Flags area, depth and latch regressions within seconds. Ranks the drivers that can explain a trace of at most 8 silicon signals. |
-| [`mcp-app/`](mcp-app) | The evidence of all four engines, waveforms included, in one dashboard. It shows a result as `SEALED` only if its receipt checks out. |
+| [`mcp-app/`](mcp-app) | The evidence of all four engines, waveforms included, in one dashboard. It shows a result as `SEALED` only if its receipt checks out. In a browser, an agent works beside it. |
 
 ## Quickstart
 
@@ -71,9 +71,26 @@ Every clone needs that last step, because the MCP configs hold absolute paths. I
 | Command | Result |
 | --- | --- |
 | `make -j3 reports` | Runs all four engines, then writes the dashboard's data and a Markdown walkthrough to `work/` |
-| `make dashboard` | Serves the dashboard on `http://127.0.0.1:8765/` |
+| `make dashboard` | Serves the command center on `http://127.0.0.1:8765/`: prompt an agent on the left, watch the results on the right |
 | `make test` | The whole test suite |
 | `make lint` | Stage-0 lint, without which the governor blocks an agent's formal runs and regressions |
+
+The command center is a workspace in the browser: conversations with an agent in the middle, and the dashboard as a drawer
+beside them. It streams the agent's plan, tool calls and blocked actions, and links each run to the results it renewed.
+Type `/` for a skill and `@` for a benchmark, or select the target, the engine and the RTL variant above the prompt: they go
+with every prompt and set the view of the drawer. Only the CPU proof can run on one variant; the waveform and PPA engines
+always compare both, and the kernels have none. No paid subscription is needed:
+
+| Backend | Cost | Needs |
+| --- | --- | --- |
+| Antigravity CLI | Free tier of a Google account | `agy`, signed in. Uses this repository's hooks and MCP servers. The default if installed |
+| Gemini API | Free tier, with a key | `GEMINI_API_KEY`. Uses the `google-antigravity` SDK if installed, else plain HTTPS |
+| Ollama | Free, offline | Ollama with a model that can call tools, such as `qwen2.5-coder:7b`. `OPENAI_BASE_URL` points to another server |
+| Claude Code CLI | Paid plan | `claude`, signed in. Uses this repository's hooks and MCP servers |
+| Engine runner | Free, offline | Nothing. It runs the engines for a skill or an automation, without a model |
+
+Keys and addresses go into Settings or `.env`. Conversations stay in `work/ide_sessions/` until you delete them in the sidebar. Git ignores both.
+[`mcp-app/agent_bridge.py`](mcp-app/agent_bridge.py) runs the backends.
 
 **Requirements:** Python 3.12 or later, `clang++`, the LZ4 headers (`brew install lz4` or `apt install liblz4-dev`), and the
 [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build) for Yosys, SymbiYosys, Bitwuzla and Verilator. The suite is
@@ -167,6 +184,18 @@ fixed pipeline for every cycle. Regression alone stops three of the four bad sil
 - The leak guard matches known markers in plain text. It cannot see into compressed or encrypted files.
 - Receipts are sealed with a key of this machine. They mean nothing on another one, and anybody who can read the user's files
   can read the key. A seal shows that a receipt was not altered, not that its owner is honest.
+
+**Command center**
+- It answers to this machine only, and other web sites cannot start a run. Other users logged in to the same machine can, so
+  do not run it on a shared one.
+- Gemini, Ollama and the engine runner can only start approved engine commands and read files, each call behind the gates.
+  They have no MCP tools and cannot edit.
+- Claude Code edits files only if you allow it. `agy` has no such switch: it is told not to edit, and a run in which one of its
+  editing tools changes the repository is stopped afterwards. It can also run other shell commands, in its own sandbox. The
+  gates apply to all of them.
+- With `agy` and Gemini, prompts and what the agent reads go to Google. On the free tier of the Gemini API, Google may use them
+  to improve its products. For material that must not leave the machine, use Ollama or the engine runner.
+- `agy` and Claude Code were tested live. The Gemini API and Ollama backends were tested against a scripted server only.
 
 **Formal**
 - Proofs run at reduced width: the pipeline with 4-bit data, 4 registers and a 4-bit PC, the divider at 4 bits, the systolic

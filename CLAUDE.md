@@ -16,7 +16,7 @@ Build a vendor-neutral, air-gap-ready agentic harness compatible with both **Cla
 - `core/okf/` — Open Knowledge Format schema validator & provenance tracker
 - `engines/` — The 4 pluggable silicon engines (`wave_rca`, `cpu_formal`, `accel_opt`, `ppa_postsilicon`)
 - `benchmarks/` — Reproducible CPU, GPU, and TPU RTL/kernel targets with injected silicon bugs
-- `mcp-app/` — MCP App: one dashboard with 4 tabs (waveform RCA & SVA firewall, CPU formal proof, GPU/TPU optimization, PPA & post-silicon & receipts). Waveforms are inspected in its first tab. Also `--preview`, `--walkthrough` and `--register`
+- `mcp-app/` — MCP App: one dashboard with 4 tabs (waveform RCA & SVA firewall, CPU formal proof, GPU/TPU optimization, PPA & post-silicon & receipts). Waveforms are inspected in its first tab. `--preview` serves it to a browser as the drawer of a workspace with agent conversations, automations and settings (`agent_bridge.py`: Antigravity CLI, Gemini API, Ollama, Claude Code CLI or the engines without a model, all behind the same gates; `ide_store.py`: settings and conversations; `ide_plugins.py`: live status of servers and gates). Also `--walkthrough` and `--register`
 - `eval/` — Automated A/B ablation harness: the same inputs without and with the harness; it runs no language model
 
 ## Commands
