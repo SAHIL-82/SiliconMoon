@@ -28,6 +28,7 @@ LOCKED = (
 SELF = (
     ("core", "hooks"),
     (".claude", "settings.json"),
+    (".claude", "settings.local.json"),
     (".agents", "hooks.json"),
 )
 
