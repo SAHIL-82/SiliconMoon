@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+obj_dir/
+*.vcd
+*.fsdb
+*.wlf
+*.shm/
+*.log
+*_sby/
+work/
+# Keep curated small benchmark FSTs, ignore temporary dumps
+tmp/**/*.fst
+!benchmarks/**/golden/*.fst
+!benchmarks/**/failing/*.fst
+.silicongravity/
+.siliconmoon/
+.env
+*.local.json
+node_modules/
