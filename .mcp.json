@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "wave-mcp": {
+      "command": "${SILICONMOON_PYTHON:-python3}",
+      "args": ["-m", "wave_mcp.server"]
+    }
+  }
+}

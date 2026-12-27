@@ -1,0 +1,58 @@
+{
+  "referee-lock": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "sh ../core/hooks/run_hook.sh antigravity hooks/referee_lock.py || printf '%s' '{\"decision\":\"deny\",\"reason\":\"SiliconMoon: hook launcher missing; failing closed\"}'"
+          }
+        ]
+      }
+    ]
+  },
+  "stage0-governor": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|manage_task",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "sh ../core/hooks/run_hook.sh antigravity hooks/stage0_governor.py || printf '%s' '{\"decision\":\"deny\",\"reason\":\"SiliconMoon: hook launcher missing; failing closed\"}'"
+          }
+        ]
+      }
+    ]
+  },
+  "pdk-dlp-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "sh ../core/hooks/run_hook.sh antigravity hooks/pdk_dlp_guard.py || printf '%s' '{\"decision\":\"deny\",\"reason\":\"SiliconMoon: hook launcher missing; failing closed\"}'"
+          }
+        ]
+      }
+    ]
+  },
+  "okf-validator": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "sh ../core/hooks/run_hook.sh antigravity okf/validator.py || printf '%s' '{\"decision\":\"deny\",\"reason\":\"SiliconMoon: hook launcher missing; failing closed\"}'"
+          }
+        ]
+      }
+    ]
+  }
+}
