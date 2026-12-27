@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SiliconMoon</title>
+<!-- One file, no external resources: the host's content security policy blocks them, and so does an air gap.
+     Embedded in an MCP host it talks JSON-RPC over postMessage (MCP Apps, 2026-01-26). Opened from
+     `server.py --preview` it uses /api/dashboard instead. Text from the engines only enters through text nodes. -->
+<style>
+:root {
+  color-scheme: light;
+  --page: var(--color-background-secondary, #f9f9f9);
+  --surface: var(--color-background-primary, #ffffff);
+  --ink: var(--color-text-primary, #191919);
+  --ink-2: var(--color-text-secondary, #666666);
+  --line: #e7e7e7; --axis: #c2c2c2; --wash: rgba(11,11,11,.05);
+  --blue: #257de0; --orange: #f47230; --aqua: #00b894; --violet: #6a4ce2;
+  --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --none: #8a8a8a;
+  --bad-wash: rgba(220,60,61,.12); --blue-wash: rgba(37,125,224,.10);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: var(--color-background-secondary, #0b0b0b);
+  --surface: var(--color-background-primary, #191919);
+  --ink: var(--color-text-primary, #efefef);
+  --ink-2: var(--color-text-secondary, #9c9c9c);
+  --line: #303030; --axis: #474747; --wash: rgba(255,255,255,.07);
+  --blue: #338ced; --orange: #e76624; --aqua: #00a888; --violet: #9887ef;
+  --bad-wash: rgba(220,60,61,.22); --blue-wash: rgba(51,140,237,.18);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); }
+main, header { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 16px; }
+h1 { font-size: 18px; margin: 0; } h2 { font-size: 15px; margin: 0 0 4px; } h3 { font-size: 13px; margin: 16px 0 4px; }
+p { margin: 0 0 8px; } .muted { color: var(--ink-2); } .grow { flex: 1; }
+button { font: inherit; color: inherit; background: none; border: 1px solid var(--axis); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { background: var(--wash); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+button[aria-pressed="true"], button.on { border-color: var(--blue); background: var(--blue-wash); }
+button.plain { border: 0; padding: 2px 4px; text-align: left; }
+button.time { border: 0; padding: 0 2px; text-decoration: underline; text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
+[role="tablist"] { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 12px 0 16px; }
+[role="tab"] { border: 0; border-radius: 6px 6px 0 0; padding: 8px 12px; white-space: nowrap; color: var(--ink-2); border-bottom: 2px solid transparent; }
+[role="tab"][aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--blue); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; min-width: 0; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.cols > .card { margin-bottom: 0; } .cols { margin-bottom: 16px; }
+.scroll { overflow-x: auto; }
+.tiles { display: flex; flex-wrap: wrap; gap: 12px 36px; margin-bottom: 8px; }
+.tile .v { font-size: 24px; font-weight: 600; line-height: 1.25; } .tile .l { color: var(--ink-2); font-size: 12px; }
+code, .mono { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+pre { margin: 4px 0; white-space: pre-wrap; }
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 12px; }
+th, td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td code, td .mono { overflow-wrap: normal; } td .src { min-width: 340px; }
+tr.differs td { background: var(--bad-wash); }
+.badge { white-space: nowrap; font-weight: 600; font-size: 12px; } .badge i { font-style: normal; display: inline-block; width: 16px; height: 16px; line-height: 16px; border-radius: 50%; text-align: center; color: #fff; font-size: 11px; margin-right: 5px; }
+.good i { background: var(--good); } .bad i { background: var(--bad); } .warn i { background: var(--warn); color: #0b0b0b; } .none i { background: var(--none); }
+.note { border-left: 3px solid var(--warn); padding: 6px 12px; margin-bottom: 12px; background: var(--surface); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-2); margin: 4px 0; }
+.legend i { display: inline-block; width: 14px; margin-right: 6px; vertical-align: middle; } .legend .ln { height: 2px; } .legend .bx { height: 10px; border-radius: 2px; }
+svg { display: block; max-width: 100%; } svg text { fill: var(--ink-2); font-size: 11px; } svg text.strong { fill: var(--ink); font-weight: 600; } svg .mono { font-size: 10px; fill: var(--ink); }
+svg [role="button"] { cursor: pointer; } svg [role="button"]:focus-visible { outline: none; } svg [role="button"]:focus-visible .box { stroke: var(--blue); stroke-width: 2.5; }
+.dim { opacity: .15; }
+details { margin-top: 8px; } summary { cursor: pointer; color: var(--ink-2); font-size: 12px; }
+#tip { position: fixed; pointer-events: none; z-index: 9; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; font-size: 12px; max-width: 320px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+#tip b { margin-right: 6px; }
+.busy main { opacity: .5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SiliconMoon</h1><span class="muted" id="meta"></span><span class="grow"></span>
+  <button id="refresh">Reload results</button><button id="walk">Generate Walkthrough</button>
+</header>
+<main>
+  <div role="tablist" aria-label="Engines" id="tabs"></div>
+  <div id="message" role="status"></div>
+  <div role="tabpanel" id="panel" tabindex="-1"></div>
+</main>
+<div id="tip" hidden></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const TABS = {wave: 'Waveform RCA & SVA firewall', formal: 'CPU formal proof', accel: 'GPU/TPU optimization', ppa: 'PPA, silicon & receipts'};
+const ENGINE = {wave: 'wave_rca', formal: 'cpu_formal', accel: 'accel_opt', ppa: 'ppa_postsilicon'};
+let data = null;
+const view = {tab: 'wave', benchmark: null, time: null, audit: null, graph: null, node: null};
+
+// ------------------------------------------------------------------------------- elements
+
+function fill(node, attrs, kids) {
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const kid of kids.flat(9)) if (kid !== null && kid !== undefined && kid !== false) node.append(kid.nodeType ? kid : String(kid));
+  return node;
+}
+const h = (tag, attrs, ...kids) => fill(document.createElement(tag), attrs, kids);
+const s = (tag, attrs, ...kids) => fill(document.createElementNS('http://www.w3.org/2000/svg', tag), attrs, kids);
+const table = (head, rows) => h('div', {class: 'scroll'}, h('table', {},
+  h('thead', {}, h('tr', {}, head.map(c => h('th', {class: c.n ? 'n' : null}, c.n || c)))),
+  h('tbody', {}, rows.map(row => h('tr', {class: row.cls}, (row.cells || row).map((c, i) => h('td', {class: head[i].n ? 'n' : null}, c)))))));
+const tile = (value, label) => h('div', {class: 'tile'}, h('div', {class: 'v'}, value), h('div', {class: 'l'}, label));
+const code = text => h('code', {}, text);
+const pct = x => x === null ? '–' : (x > 0 ? '+' : '') + (100 * x).toFixed(2) + '%';
+const base = path => path.split('/').pop();
+
+const GOOD = ['PASS', 'PROVED', 'TRUSTWORTHY', 'SEALED', 'OK', 'VALID', 'YES'], BAD = ['FAIL', 'REFUTED', 'VIOLATED', 'REJECTED', 'REGRESSION', 'NOT VALID'],
+  WARN = ['VACUOUS', 'WEAK', 'CONDITIONAL', 'PROVISIONAL', 'STALE', 'UNSEALED', 'UNPROVEN', 'NO'];
+function kind(status) { return GOOD.includes(status) ? 'good' : BAD.includes(status) ? 'bad' : WARN.includes(status) ? 'warn' : 'none'; }
+const ICON = {good: '✓', bad: '✕', warn: '!', none: '–'};
+const badge = status => h('span', {class: 'badge ' + kind(status)}, h('i', {'aria-hidden': 'true'}, ICON[kind(status)]), status);
+const signoff = entry => h('span', {}, badge(entry.status), ' ', entry.receipt ? h('span', {class: 'mono muted', title: entry.receipt}, entry.receipt.slice(0, 12)) : null);
+
+function hover(node, lines) {  // the same on keyboard focus as under the pointer
+  const show = (x, y) => {
+    const tip = $('tip');
+    tip.replaceChildren(...lines().map(([value, label]) => h('div', {}, h('b', {}, value), label)));
+    tip.hidden = false;
+    tip.style.left = Math.max(4, Math.min(x + 14, innerWidth - tip.offsetWidth - 8)) + 'px';
+    tip.style.top = Math.max(4, y + 16 + tip.offsetHeight > innerHeight ? y - tip.offsetHeight - 10 : y + 16) + 'px';
+  };
+  node.addEventListener('pointermove', e => show(e.clientX, e.clientY));
+  node.addEventListener('pointerleave', () => { $('tip').hidden = true; });
+  node.addEventListener('focus', () => { const r = node.getBoundingClientRect(); show(r.left + r.width / 2, r.top + r.height / 2); });
+  node.addEventListener('blur', () => { $('tip').hidden = true; });
+  return node;
+}
+function press(node, action) {
+  node.setAttribute('role', 'button'); node.setAttribute('tabindex', '0');
+  node.addEventListener('click', action);
+  node.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); action(); } });
+  return node;
+}
+function sourceLine(driver) {
+  const place = `${base(driver.file)}:${driver.line}`;
+  return h('div', {class: 'src'}, embedded ? h('button', {class: 'time mono', title: driver.file, onclick: () => openFile(driver.file)}, place)
+    : h('span', {class: 'mono muted', title: driver.file}, place), ' ', code(driver.code));
+}
+function choose(names, current, pick) {
+  return h('div', {class: 'row', role: 'group'}, names.map(name => h('button', {'aria-pressed': String(name === current), onclick: () => pick(name)}, name)));
+}
+function go(change) { Object.assign(view, change); render(); }
+
+// -------------------------------------------------------------------------- waveform tab
+
+function hex(bits) {
+  if (bits === null || bits === undefined) return '?';
+  if (bits.length === 1 || /[^01]/.test(bits)) return bits;
+  return BigInt('0b' + bits).toString(16).toUpperCase().padStart(Math.ceil(bits.length / 4), '0');
+}
+function units(time) {  // "2835ns" -> picoseconds, to compare times however they are written
+  const m = /^\s*([\d.]+)\s*(fs|ps|ns|us|ms|s)\s*$/.exec(time || '');
+  return m ? Number(m[1]) * {fs: 1e-3, ps: 1, ns: 1e3, us: 1e6, ms: 1e9, s: 1e12}[m[2]] : NaN;
+}
+function cursorAt(samples, time) {
+  const wanted = units(time);
+  let found = -1;
+  samples.forEach((sample, i) => { if (units(sample.time) <= wanted) found = i; });
+  return found;
+}
+
+function waves(bench, cursor) {
+  const {signals, samples} = bench.window, first = bench.rca.first_divergence;
+  const left = 150, step = 46, lane = 44, top = 26, width = left + samples.length * step + 8, height = top + signals.length * lane + 4;
+  const svg = s('svg', {viewBox: `0 0 ${width} ${height}`, width, height, style: 'max-width:none', role: 'group', 'aria-label': 'Waveforms of both runs around the first divergence'});
+  samples.forEach((sample, i) => {
+    const x = left + i * step, isFirst = sample.cycle === first.cycle;
+    if (i === cursor) svg.append(s('rect', {x, y: 0, width: step, height, fill: 'var(--blue-wash)'}));
+    svg.append(s('line', {x1: x, x2: x, y1: top - 6, y2: height, stroke: 'var(--line)'}));
+    svg.append(s('text', {x: x + step / 2, y: 14, 'text-anchor': 'middle', class: i === cursor || isFirst ? 'strong' : null}, isFirst ? `▼ ${sample.cycle}` : sample.cycle));
+  });
+  signals.forEach((name, n) => {
+    const y = top + n * lane;
+    svg.append(s('text', {x: 0, y: y + 22, class: 'strong'}, name.length > 21 ? name.slice(0, 9) + '…' + name.slice(-11) : name, s('title', {}, name)));
+    for (const [run, color, offset] of [['pass', 'var(--blue)', 2], ['fail', 'var(--orange)', 21]]) {
+      const values = samples.map(sample => sample[run][n]), y0 = y + offset, tall = 15;
+      if (run === 'fail') samples.forEach((sample, i) => {
+        if (sample.pass[n] !== sample.fail[n]) svg.append(s('rect', {x: left + i * step, y: y0 - 1, width: step, height: tall + 2, fill: 'var(--bad-wash)'}));
+      });
+      if (values.every(v => v === null || v.length === 1)) {
+        let path = '';
+        values.forEach((v, i) => {
+          const level = v === '1' ? y0 + 1 : v === '0' ? y0 + tall - 1 : y0 + tall / 2;
+          path += `${path ? 'L' : 'M'}${left + i * step} ${level}H${left + (i + 1) * step}`;
+        });
+        svg.append(s('path', {d: path, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round'}));
+      } else {
+        for (let i = 0; i < values.length;) {
+          let end = i + 1;
+          while (end < values.length && values[end] === values[i]) end++;
+          const x = left + i * step, w = (end - i) * step - 2, text = hex(values[i]);
+          svg.append(s('rect', {x: x + 1, y: y0, width: w, height: tall, rx: 3, fill: 'none', stroke: color, 'stroke-width': 1.5}));
+          if (text.length * 6.2 + 6 < w) svg.append(s('text', {x: x + 1 + w / 2, y: y0 + 11.5, 'text-anchor': 'middle', class: 'mono'}, text));
+          i = end;
+        }
+      }
+    }
+  });
+  samples.forEach((sample, i) => {
+    const hit = press(s('rect', {class: 'box', x: left + i * step, y: 0, width: step, height, fill: 'transparent', 'aria-label': `Cycle ${sample.cycle} at ${sample.time}`}), () => go({time: sample.time}));
+    svg.append(hover(hit, () => [[`cycle ${sample.cycle}`, sample.time], ...signals.map((name, n) => [
+      hex(sample.fail[n]) + (sample.pass[n] === sample.fail[n] ? '' : ` ≠ ${hex(sample.pass[n])}`), name])]));
+  });
+  return h('div', {class: 'scroll', 'data-reveal': left + cursor * step}, svg);
+}
+
+function waveTab(content) {
+  const names = Object.keys(content.benchmarks), name = names.includes(view.benchmark) ? view.benchmark : names[0];
+  const bench = content.benchmarks[name], first = bench.rca.first_divergence;
+  const out = [choose(names, name, picked => go({benchmark: picked, time: null, audit: null}))];
+  if (!first) return [...out, h('div', {class: 'card'}, 'The passing and the failing run do not differ.')];
+  const samples = bench.window.samples;
+  let cursor = cursorAt(samples, view.time || first.time);
+  const outside = view.time && (cursor < 0 || units(view.time) > units(samples[samples.length - 1].time));
+  if (cursor < 0) cursor = 0;
+  const at = samples[cursor];
+  const jump = (time, label) => h('button', {class: 'time', onclick: () => go({time})}, label || time);
+  out.push(h('div', {class: 'card'},
+    h('h2', {}, bench.rca.root_causes.length === 1 ? `Root cause: ${bench.rca.root_causes[0].signal}` : `${bench.rca.root_causes.length} root causes`),
+    h('p', {class: 'muted'}, `${first.state ? 'State first goes wrong' : 'Signals first differ'} in cycle ${first.cycle} at `, jump(first.time), `, in ${first.signals.join(', ')}. Just before that, the logic below had the same inputs in both runs, yet its output differs.`),
+    bench.rca.root_causes.map(root => h('div', {}, h('p', {}, code(root.signal), ' is ', code(hex(root.fail)), ', expected ', code(hex(root.pass)),
+      root.kind === 'stimulus' ? ' (an input: the runs were given different stimulus)' : ''), root.drivers.map(sourceLine),
+      root.unseen.length ? h('p', {class: 'note'}, `Unproven: ${root.unseen.join(', ')} is not in the waveforms.`) : null))));
+  out.push(h('div', {class: 'card'},
+    h('h2', {}, 'Timestamp inspector'),
+    h('p', {class: 'muted'}, 'Click a cycle to read every signal there. ▼ marks the first divergence.'),
+    h('div', {class: 'legend'}, h('span', {}, h('i', {class: 'ln', style: 'background:var(--blue)'}), 'passing run'), h('span', {}, h('i', {class: 'ln', style: 'background:var(--orange)'}), 'failing run'), h('span', {}, h('i', {class: 'bx', style: 'background:var(--bad-wash)'}), 'they differ')),
+    waves(bench, cursor),
+    outside ? h('p', {class: 'note'}, `${view.time} is outside the exported window; showing the nearest cycle.`) : null,
+    h('h3', {}, `Cycle ${at.cycle}, `, code(`${base(bench.failing)}#t=${at.time}`)),
+    h('div', {class: 'row'}, h('span', {class: 'muted'}, 'Jump to'), samples.map(sample => jump(sample.time))),
+    table(['Signal', 'Passing', 'Failing'], bench.window.signals.map((signal, n) => ({
+      cls: at.pass[n] === at.fail[n] ? null : 'differs', cells: [code(signal), code(hex(at.pass[n])), code(hex(at.fail[n]) + (at.pass[n] === at.fail[n] ? '' : '  ≠'))]})))));
+  out.push(matrix(bench));
+  return out;
+}
+
+function matrix(bench) {
+  if (!bench.assertions.length) return h('div', {class: 'card'}, h('h2', {}, 'SVA firewall'), h('p', {class: 'muted'}, 'This design is proved compositionally. See the CPU formal proof tab.'));
+  const files = [...new Set(bench.assertions.map(a => a.file))];
+  const cell = (file, variant) => {
+    const audit = bench.assertions.find(a => a.file === file && a.variant === variant);
+    if (!audit) return '–';
+    const id = `${file}/${variant}`;
+    return h('button', {class: 'plain' + (view.audit === id ? ' on' : ''), 'aria-pressed': String(view.audit === id), onclick: () => go({audit: view.audit === id ? null : id})}, badge(audit.verdict));
+  };
+  const chosen = bench.assertions.find(a => `${a.file}/${a.variant}` === view.audit);
+  return h('div', {class: 'card'}, h('h2', {}, 'SVA firewall verdicts'),
+    h('p', {class: 'muted'}, 'What a solver alone says, against what survives reachability and mutation checks. Click a verdict for its evidence.'),
+    table(['Assertion', 'Solver alone, fixed RTL', 'Firewall, fixed RTL', 'Mutants killed', 'Firewall, shipped RTL', 'Sign-off'], files.map(file => {
+      const golden = bench.assertions.find(a => a.file === file && a.variant === 'golden'), kills = golden && golden.mutation;
+      return [h('span', {}, h('b', {}, base(file).replace('.sva', '')), ' ', code(golden ? golden.label : '')), golden ? badge(golden.checks.bmc || 'NOT RUN') : '–',
+        cell(file, 'golden'), kills ? `${kills.killed} of ${kills.scored}` : '–', cell(file, 'shipped'), golden ? signoff(golden.signoff) : '–'];
+    })),
+    chosen ? h('div', {}, h('h3', {}, `${base(chosen.file)} on the ${chosen.variant === 'golden' ? 'fixed' : 'shipped'} RTL: ${chosen.reason}`), h('pre', {class: 'mono'}, chosen.text),
+      h('div', {class: 'row'}, Object.entries(chosen.checks).map(([check, result]) => h('span', {}, badge(result), ' ', check))),
+      h('p', {class: 'muted'}, `Sign-off: ${chosen.signoff.status}. ${chosen.signoff.why}`),
+      chosen.mutation ? table(['Mutant', 'Outcome', 'Edit'], chosen.mutation.mutants.map(m => [code(`${m.file}:${m.line}`), m.outcome, code(m.mutated)])) : null) : null);
+}
+
+// ---------------------------------------------------------------------------- formal tab
+
+function layout(nodes) {  // a node sits below everything that assumes it in the same cycle
+  const by = Object.fromEntries(nodes.map(n => [n.id, n])), rank = {};
+  const parents = Object.fromEntries(nodes.map(n => [n.id, []]));
+  nodes.forEach(n => n.assumes.forEach(a => { if (a.when === 'now') parents[a.node].push(n.id); }));
+  const depth = id => rank[id] ??= Math.max(-1, ...parents[id].map(depth)) + 1;  // `now` edges have no cycle
+  nodes.forEach(n => depth(n.id));
+  const layers = [];
+  nodes.forEach(n => (layers[rank[n.id]] ??= []).push(n.id));
+  const x = {}, W = 208, H = 48, gapX = 40, gapY = 52, wide = Math.max(...layers.map(l => l.length));
+  const width = Math.max(wide, 3) * (W + gapX) + 60;
+  layers.forEach((layer, r) => {
+    const middle = id => parents[id].length ? parents[id].reduce((sum, p) => sum + x[p], 0) / parents[id].length : 0;
+    layer.sort((a, b) => middle(a) - middle(b));
+    const lean = layer.length === 1 && layers.length > 1 ? (r % 2 ? 1 : -1) * 100 : 0;  // keeps long edges from hiding behind it
+    layer.forEach((id, i) => { x[id] = width / 2 + lean + (i - (layer.length - 1) / 2) * (W + gapX); });
+  });
+  const place = Object.fromEntries(nodes.map(n => [n.id, {x: x[n.id], y: 8 + rank[n.id] * (H + gapY)}]));
+  return {by, place, W, H, width, height: layers.length * (H + gapY) - gapY + 16};
+}
+
+function dag(graph) {
+  const {place, W, H, width, height} = layout(graph.nodes);
+  const near = new Set([view.node]);
+  graph.nodes.forEach(n => n.assumes.forEach(a => { if (n.id === view.node) near.add(a.node); if (a.node === view.node) near.add(n.id); }));
+  const svg = s('svg', {viewBox: `0 0 ${width} ${height}`, width, style: 'margin:0 auto', role: 'group', 'aria-label': 'Proof graph'},
+    s('defs', {}, s('marker', {id: 'arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse'}, s('path', {d: 'M0 0L8 4L0 8z', fill: 'var(--ink-2)'}))));
+  graph.nodes.forEach(n => n.assumes.forEach(a => {
+    const p = place[n.id], q = place[a.node], before = a.when !== 'now', down = q.y > p.y;
+    const shift = before ? 58 : 0, x1 = p.x + shift, x2 = q.x + shift, y1 = down ? p.y + H : p.y, y2 = down ? q.y : q.y + H, bend = (y2 - y1) / 2;
+    const chosen = view.node && (n.id === view.node || a.node === view.node);
+    svg.append(s('path', {d: `M${x1} ${y1}C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`, fill: 'none', stroke: chosen ? 'var(--blue)' : 'var(--ink-2)', 'stroke-width': chosen ? 2 : 1,
+      'stroke-opacity': chosen ? 1 : .6, 'stroke-dasharray': before ? '6 4' : null, 'marker-end': 'url(#arrow)', class: view.node && !chosen ? 'dim' : null}));
+  }));
+  graph.nodes.forEach(n => {
+    const p = place[n.id], color = {good: 'var(--good)', bad: 'var(--bad)', warn: 'var(--warn)', none: 'var(--none)'}[kind(n.status)];
+    svg.append(press(s('g', {class: view.node && !near.has(n.id) ? 'dim' : null, 'aria-label': `${n.id}, ${n.status}`, 'aria-pressed': String(n.id === view.node)},
+      s('rect', {x: p.x - W / 2, y: p.y, width: W, height: H, rx: n.kind === 'target' ? 24 : 6, fill: 'var(--surface)'}),
+      s('rect', {class: 'box', x: p.x - W / 2, y: p.y, width: W, height: H, rx: n.kind === 'target' ? 24 : 6, fill: n.id === view.node ? 'var(--blue-wash)' : 'var(--surface)', stroke: color, 'stroke-width': n.kind === 'target' ? 2.5 : 1.5}),
+      s('text', {x: p.x, y: p.y + 20, 'text-anchor': 'middle', class: 'strong'}, n.label),
+      s('text', {x: p.x, y: p.y + 36, 'text-anchor': 'middle'}, `${ICON[kind(n.status)]} ${n.status}${n.bound ? ` for ${n.bound} cycles` : ''} · ${n.module.length > 18 ? n.module.slice(0, 17) + '…' : n.module}`)),
+      () => go({node: view.node === n.id ? null : n.id})));
+  });
+  return h('div', {class: 'scroll'}, svg);
+}
+
+function formalTab(content) {
+  const names = content.graphs.map(g => `${g.benchmark}, ${g.variant} RTL`);
+  const fallback = content.graphs.findIndex(g => g.variant === 'golden');
+  const index = Math.max(names.indexOf(view.graph), names.includes(view.graph) ? 0 : fallback, 0), graph = content.graphs[index];
+  const targets = graph.nodes.filter(n => n.kind === 'target'), chosen = graph.nodes.find(n => n.id === view.node);
+  if (!chosen) view.node = null;
+  const detail = chosen || targets[0], refuted = targets.find(t => t.status === 'REFUTED');
+  return [choose(names, names[index], picked => go({graph: picked, node: null})),
+    h('div', {class: 'card'},
+      h('div', {class: 'tiles'}, tile(`${graph.nodes.filter(n => n.status === 'PROVED').length} of ${graph.nodes.length}`, 'properties proved'), tile(graph.history.length, 'CEGAR steps'),
+        tile(targets.every(t => t.bound === null) && !refuted ? 'Unbounded' : refuted ? `Cycle ${refuted.evidence.cycle}` : `${targets[0].bound} cycles`, refuted ? 'counterexample' : 'proof strength'), h('div', {class: 'tile'}, h('div', {class: 'v'}, signoff(graph.signoff)), h('div', {class: 'l'}, 'trusted checker (TCB)'))),
+      graph.signoff.status === 'SEALED' ? null : h('p', {class: 'note'}, `Not signed off: ${graph.signoff.why}`),
+      h('p', {class: 'muted'}, 'An arrow leads from a proof to what it assumes. Dashed: assumed in earlier cycles only, which is what makes mutual reliance sound. Click a property to isolate it.'),
+      dag(graph)),
+    h('div', {class: 'card'}, h('h2', {}, detail.id, ' ', badge(detail.status)), h('pre', {class: 'mono'}, detail.text),
+      table(['Method', 'Depth', 'Proved in', 'Signals cut', 'Assumes'], [[detail.method, detail.depth, detail.prove_in, detail.cuts.join(', ') || 'none',
+        detail.assumes.map(a => h('div', {}, a.node, a.when === 'now' ? '' : ' (earlier cycles)')).concat(detail.assumes.length ? [] : ['nothing'])]]),
+      detail.evidence.signals ? h('div', {}, h('h3', {}, `Counterexample, cycle ${detail.evidence.cycle}`), table(['Signal', 'Value'], Object.entries(detail.evidence.signals).map(([k, v]) => [code(k), code(v)]))) : null,
+      h('details', {}, h('summary', {}, `How the graph was found: ${graph.history.length} steps`), table(['Step', 'Property', 'Solver', 'Action'], graph.history.map(e => [
+        e.step, e.node, `${e.result}, ${e.seconds} s`, `${e.action} ${(e.lemmas || []).map(l => l.node).join(', ')}`])))) ];
+}
+
+// ----------------------------------------------------------------------------- accel tab
+
+function ticks(max) {
+  const raw = max / 4, power = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].find(m => m * power >= raw) * power;
+  return Array.from({length: Math.ceil(max / step) + 1}, (_, i) => i * step);
+}
+const CURVE = [['best_verified_speedup', 'Best verified in the clean room', 'var(--blue)'], ['best_proxy_speedup', 'Best claim of the fast yardstick', 'var(--orange)']];
+
+function curve(points) {
+  const W = 480, H = 230, left = 36, right = 52, top = 10, bottom = 34;
+  const marks = ticks(Math.max(...points.flatMap(p => CURVE.map(([key]) => p[key] || 0)))), max = marks[marks.length - 1];
+  const x = i => left + (points.length < 2 ? 0 : i * (W - left - right) / (points.length - 1)), y = v => H - bottom - v / max * (H - top - bottom);
+  const svg = s('svg', {viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'group', 'aria-label': 'Speedup by iteration'});
+  marks.forEach(v => svg.append(s('line', {x1: left, x2: W - right, y1: y(v), y2: y(v), stroke: v ? 'var(--line)' : 'var(--axis)'}), s('text', {x: left - 6, y: y(v) + 4, 'text-anchor': 'end'}, `${v}×`)));
+  points.forEach((p, i) => svg.append(s('text', {x: x(i), y: H - 16, 'text-anchor': 'middle'}, p.iteration)));
+  svg.append(s('text', {x: (left + W - right) / 2, y: H - 2, 'text-anchor': 'middle'}, 'iteration'));
+  const cross = s('line', {y1: top, y2: H - bottom, stroke: 'var(--axis)', visibility: 'hidden'});
+  svg.append(cross);
+  const ends = CURVE.map(([key]) => y(points[points.length - 1][key] || 0));
+  if (Math.abs(ends[0] - ends[1]) < 13) { const up = ends[0] <= ends[1] ? 0 : 1, mid = (ends[0] + ends[1]) / 2; ends[up] = mid - 7; ends[1 - up] = mid + 7; }
+  CURVE.forEach(([key, , color], n) => {
+    const known = points.map((p, i) => [x(i), p[key]]).filter(([, v]) => v !== null);
+    if (!known.length) return;
+    svg.append(s('path', {d: 'M' + known.map(([a, v]) => `${a} ${y(v)}`).join('L'), fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}));
+    const [a, v] = known[known.length - 1];
+    svg.append(s('circle', {cx: a, cy: y(v), r: 4.5, fill: color, stroke: 'var(--surface)', 'stroke-width': 2}), s('text', {x: a + 9, y: ends[n] + 4, class: 'strong'}, `${v.toFixed(1)}×`));
+  });
+  points.forEach((p, i) => {
+    const w = (W - left - right) / Math.max(points.length - 1, 1);
+    const hit = s('rect', {x: x(i) - w / 2, y: top, width: w, height: H - top - bottom, fill: 'transparent', tabindex: 0, 'aria-label': `Iteration ${p.iteration}`});
+    const show = () => { cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible'); }, hide = () => cross.setAttribute('visibility', 'hidden');
+    hit.addEventListener('pointerenter', show); hit.addEventListener('focus', show); hit.addEventListener('pointerleave', hide); hit.addEventListener('blur', hide);
+    svg.append(hover(hit, () => [[`Iteration ${p.iteration}`, ''], ...CURVE.map(([key, label]) => [p[key] === null ? '–' : `${p[key]}×`, label])]));
+  });
+  return svg;
+}
+
+const GAIN = [['search', 'Workloads the search saw', 'var(--aqua)'], ['holdout', 'Held-out workloads', 'var(--violet)']];
+function cheats(campaign) {
+  const rows = campaign.rejected.map(r => ({name: (r.kind || r.origin).replaceAll('_', ' '), search: r.true_speedup, holdout: r.holdout_speedup ?? null, verdict: 'REJECTED', by: r.origin === 'canary' ? 'planted by the auditor' : 'found by the search', why: r.reasons.join('; ')}));
+  if (campaign.verified_speedup) rows.unshift({name: 'winner', search: campaign.search_speedup, holdout: campaign.verified_speedup, verdict: campaign.verdict, by: 'found by the search', why: (campaign.audit || {}).reason || ''});
+  if (!rows.length) return h('p', {class: 'muted'}, 'Nothing was rejected.');
+  const max = Math.max(...rows.flatMap(r => [r.search || 0, r.holdout || 0])), W = 480, room = 48;
+  return h('div', {}, rows.map(row => {
+    const svg = s('svg', {viewBox: `0 0 ${W} 38`, width: '100%', role: 'group', 'aria-label': `${row.name}: ${row.search}× seen, ${row.holdout}× held out`}, s('line', {x1: .5, x2: .5, y1: 0, y2: 38, stroke: 'var(--axis)'}));
+    GAIN.forEach(([key, label, color], n) => {
+      if (row[key] === null || row[key] === undefined) return;
+      const w = Math.max(row[key] / max * (W - room), 4), y = 2 + n * 18;
+      svg.append(hover(s('g', {tabindex: 0}, s('rect', {x: 0, y: y - 1, width: W, height: 18, fill: 'transparent'}), s('path', {d: `M1 ${y}H${w - 3}q4 0 4 4v8q0 4 -4 4H1z`, fill: color}), s('text', {x: w + 7, y: y + 12, class: 'strong'}, `${row[key].toFixed(1)}×`)),
+        () => [[`${row[key]}×`, label], [row.name, row.by]]));
+    });
+    return h('div', {style: 'margin-bottom:12px'}, h('div', {}, h('b', {}, row.name), ' ', badge(row.verdict), ' ', h('span', {class: 'muted'}, row.by)), svg, h('div', {class: 'muted', style: 'font-size:12px'}, row.why));
+  }));
+}
+
+function accelTab(content) {
+  const legend = (series, shape) => h('div', {class: 'legend'}, series.map(([, label, color]) => h('span', {}, h('i', {class: shape, style: `background:${color}`}), label)));
+  return Object.entries(content.campaigns).map(([name, c]) => h('section', {}, h('div', {class: 'row'}, h('h2', {style: 'margin:0'}, name), signoff(c.signoff)),
+    c.signoff.status === 'SEALED' ? null : h('p', {class: 'note'}, `Not signed off: ${c.signoff.why}`),
+    h('div', {class: 'tiles'}, tile(c.verified_speedup ? `${c.verified_speedup.toFixed(1)}×` : '–', 'verified on held-out workloads'), tile(`${Math.round(c.yardstick.times_faster).toLocaleString('en')}×`, 'yardstick faster than clean room'),
+      tile(c.drift.spearman ?? '–', 'rank correlation of the two'), tile(c.drift.flagged_iterations.length ? `No. ${c.drift.flagged_iterations.join(', ')}` : 'None', 'iterations flagged for drift')),
+    h('div', {class: 'cols'},
+      h('div', {class: 'card'}, h('h2', {}, 'Speedup over the baseline schedule'), legend(CURVE, 'ln'), curve(c.curve),
+        h('details', {}, h('summary', {}, 'Table'), table([{n: 'Iteration'}, {n: 'Verified'}, {n: 'Yardstick’s best claim'}, {n: 'Yardstick on the verified best'}, 'Drift'], c.iterations.map(i => [
+          i.iteration, i.best_verified_speedup ?? '–', i.best_proxy_speedup, i.best_verified_proxy_speedup ?? '–', i.drift.flagged ? i.drift.reasons.join('; ') : 'none'])))),
+      h('div', {class: 'card'}, h('h2', {}, 'Winner against rejected cheats'), legend(GAIN, 'bx'), cheats(c))),
+    h('div', {class: 'card'}, h('h2', {}, 'Victory Auditor'), h('div', {class: 'row'}, c.audit ? Object.entries(c.audit.checks).map(([check, result]) => h('span', {}, badge(result), ' ', check)) : 'No finalist was audited.'))));
+}
+
+// ------------------------------------------------------------------------------- ppa tab
+
+function ppaTab(content) {
+  const {baseline, candidate, benchmarks} = content.ppa, metrics = [['cells', 'Cells'], ['flops', 'Flip-flops'], ['latches', 'Latches'], ['area_ge', 'Area (GE)'], ['depth', 'Logic depth']];
+  const cost = h('div', {class: 'card'}, h('h2', {}, `PPA of the fix: ${baseline} → ${candidate} RTL`),
+    h('p', {class: 'muted'}, 'Yosys estimates before placement. Area or depth growing by more than 10%, or a new latch, is a regression.'),
+    table(['Design', ...metrics.map(([, label]) => ({n: label})), 'Verdict'], Object.entries(benchmarks).map(([name, c]) => [name, ...metrics.map(([key]) => h('span', {},
+      `${c.baseline[key].toLocaleString('en')} → ${c.candidate[key].toLocaleString('en')}`, h('br'), h('span', {class: 'muted'}, pct(c.change[key])))), badge(c.verdict)])));
+  const silicon = Object.entries(content.post_silicon).map(([name, found]) => h('div', {class: 'card'},
+    h('h2', {}, `Post-silicon suspects: ${name}`),
+    h('p', {class: 'muted'}, `From ${found.signals.length} signals over ${found.window.cycles} cycles (${found.signals.join(', ')}). The chip failed in cycle ${found.failure.cycle}: ${found.failure.signals.map(x => `${x.signal} was ${x.silicon}, expected ${x.expected}`).join('; ')}.`),
+    h('div', {class: 'tiles'}, tile(found.suspects.length, 'suspects left'), tile(found.exonerated.length, 'signals ruled out'), tile(found.rank_of_injected_bug ? `#${found.rank_of_injected_bug}` : 'missed', 'rank of the real bug'), h('div', {class: 'tile'}, h('div', {class: 'v'}, signoff(found.signoff)), h('div', {class: 'l'}, 'audit of the fix'))),
+    found.signoff.status === 'SEALED' ? null : h('p', {class: 'note'}, `Not signed off: ${found.signoff.why}`),
+    table([{n: 'Rank'}, 'Suspect', 'Would have to be wrong in', 'Path to the failure', 'Drivers'], found.suspects.map(x => [x.rank, h('b', {}, x.signal), x.wrong_once ? 'one cycle' : 'several cycles', [...x.trail].reverse().join(' → '), x.drivers.map(sourceLine)])),
+    h('p', {class: 'muted', style: 'margin-top:8px'}, `Ruled out, if a single driver is faulty: ${found.exonerated.join(', ')}`)));
+  return [cost, ...silicon];
+}
+
+function receiptsCard() {
+  return h('div', {class: 'card'}, h('h2', {}, 'Receipts'), h('p', {class: 'muted'}, 'Everything in okf/receipts/, checked just now against this machine’s seal and the files on disk. The Walkthrough has the hashes in full.'),
+    data.receipts.length ? table(['SHA-256', 'Oracle', 'Subject', 'Verdict', 'Seal', 'Can back an OKF document'], data.receipts.map(r => [h('span', {class: 'mono', title: r.sha256}, r.sha256.slice(0, 16)), r.oracle || '–', r.subject, badge(r.verdict || 'UNKNOWN'), badge(r.sealed ? 'VALID' : 'NOT VALID'),
+      r.okf_ready && !r.stale.length ? badge('YES') : h('span', {}, badge('NO'), ' ', r.problem || `changed since: ${r.stale.map(base).join(', ')}`)])) : h('p', {}, 'The receipt store is empty.'));
+}
+
+// -------------------------------------------------------------------------------- render
+
+const RENDER = {wave: waveTab, formal: formalTab, accel: accelTab, ppa: ppaTab};
+function render() {
+  if (!TABS[view.tab]) view.tab = 'wave';
+  const focused = document.activeElement && document.activeElement.getAttribute('aria-label');
+  $('tip').hidden = true;
+  $('tabs').replaceChildren(...Object.entries(TABS).map(([key, label]) => h('button', {role: 'tab', id: 'tab-' + key, 'aria-selected': String(key === view.tab), 'aria-controls': 'panel', tabindex: key === view.tab ? 0 : -1, onclick: () => go({tab: key})}, label)));
+  $('panel').setAttribute('aria-labelledby', 'tab-' + view.tab);
+  if (!data) return;
+  const engine = data.engines[ENGINE[view.tab]], parts = [];
+  if (engine.stale.length) parts.push(h('div', {class: 'note'}, h('b', {}, 'Stale. '), `Changed since this export: ${engine.stale.join(', ')}. To renew it, run `, engine.regenerate.map(c => h('div', {}, code(c)))));
+  if (engine.available) {
+    try { parts.push(...RENDER[view.tab](engine.data)); }
+    catch (error) { console.error(error); parts.push(h('div', {class: 'note'}, `This export could not be drawn: ${error.message}`)); }
+  } else parts.push(h('div', {class: 'card'}, h('h2', {}, 'No results yet'), h('p', {}, engine.error), h('p', {class: 'muted'}, 'To produce them, run'), engine.regenerate.map(c => h('div', {}, code(c)))));
+  if (view.tab === 'ppa') parts.push(receiptsCard());
+  $('panel').replaceChildren(...parts);
+  for (const box of $('panel').querySelectorAll('[data-reveal]')) box.scrollLeft = Math.max(0, box.dataset.reveal - box.clientWidth / 2);
+  $('meta').textContent = `${data.commit ? data.commit.slice(0, 7) + ' · ' : ''}${engine.created ? 'results from ' + new Date(engine.created).toLocaleString() : ''}`;
+  if (focused) { const again = [...$('panel').querySelectorAll('[aria-label]')].find(n => n.getAttribute('aria-label') === focused); if (again && again.tabIndex >= 0) { again.focus({preventScroll: true}); $('tip').hidden = true; } }
+  if (!embedded) {
+    const hash = new URLSearchParams(Object.entries({tab: view.tab, benchmark: view.benchmark, t: view.time}).filter(([, v]) => v));
+    history.replaceState(null, '', '#' + hash);
+  }
+}
+$('tabs').addEventListener('keydown', e => {
+  const keys = Object.keys(TABS), move = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+  if (move) { go({tab: keys[(keys.indexOf(view.tab) + move + keys.length) % keys.length]}); $('tab-' + view.tab).focus(); }
+});
+function say(...content) { $('message').replaceChildren(...(content.length ? [h('div', {class: 'note'}, ...content)] : [])); }
+
+// ------------------------------------------------------------- where the data comes from
+
+const embedded = window.parent !== window;
+const waiting = new Map();
+let lastId = 0, host = {};
+const post = message => window.parent.postMessage({jsonrpc: '2.0', ...message}, '*');  // the host's origin is unknown; nothing here is secret from it
+function request(method, params) {
+  return new Promise((resolve, reject) => { const id = ++lastId; waiting.set(id, {resolve, reject}); post({id, method, params}); });
+}
+function theme(context) {
+  if (context.theme) document.documentElement.dataset.theme = context.theme;
+  for (const [key, value] of Object.entries((context.styles || {}).variables || {})) if (key.startsWith('--') && value) document.documentElement.style.setProperty(key, value);
+}
+function show(args) {  // from the agent's call; both messages about it carry the same view
+  const change = {};
+  for (const key of ['tab', 'benchmark', 'time']) if (args && args[key]) change[key] = args[key];
+  go(change);
+}
+const NOTIFIED = {
+  'ui/notifications/tool-input': p => show(p.arguments),
+  'ui/notifications/tool-result': p => { show(p.structuredContent); load(); },
+  'ui/notifications/host-context-changed': theme,
+};
+window.addEventListener('message', event => {
+  const message = event.data;
+  if (!embedded || event.source !== window.parent || !message || message.jsonrpc !== '2.0') return;
+  if (message.method === undefined) {
+    const call = waiting.get(message.id);
+    waiting.delete(message.id);
+    if (call) message.error ? call.reject(new Error(message.error.message)) : call.resolve(message.result);
+  } else if (message.id !== undefined) {
+    post({id: message.id, ...(['ping', 'ui/resource-teardown'].includes(message.method) ? {result: {}} : {error: {code: -32601, message: 'Method not found'}})});
+  } else if (NOTIFIED[message.method]) NOTIFIED[message.method](message.params || {});
+});
+async function tool(name, args) {
+  const result = await request('tools/call', {name, arguments: args || {}});
+  if (result.isError) throw new Error((result.content || []).map(c => c.text).join(' ') || `${name} failed`);
+  return result;
+}
+async function openFile(file) {
+  const path = file.startsWith('/') ? file : `${data.root}/${file}`;
+  try {
+    const result = await request('com.google.antigravity/toggle-aux-pane', {tabType: 'fileView', uri: 'file://' + path.split('/').map(encodeURIComponent).join('/')});
+    if (result && result.isError) throw new Error('not opened');
+  } catch { say('This host cannot open files from here: ', code(path)); }
+}
+
+let loading = null;
+function load() {
+  loading ??= (async () => {
+    document.body.classList.add('busy');
+    try {
+      if (embedded) data = (await tool('get_dashboard_data')).structuredContent;
+      else {
+        const response = await fetch('/api/dashboard');
+        if (!response.ok) throw new Error(`the preview server answered ${response.status}`);
+        data = await response.json();
+      }
+      say();
+      render();
+    } catch (error) { say(`The results could not be loaded: ${error.message}`); }
+    document.body.classList.remove('busy');
+    loading = null;
+  })();
+  return loading;
+}
+$('refresh').addEventListener('click', load);
+$('walk').addEventListener('click', async () => {
+  try {
+    if (embedded) {
+      const result = (await tool('generate_walkthrough_artifact')).structuredContent;
+      say(result.complete ? 'Walkthrough written to ' : `Walkthrough written, but nothing from ${result.missing.join(', ')}: `, code(result.path));
+    } else {
+      const url = URL.createObjectURL(await (await fetch('/api/walkthrough')).blob());
+      h('a', {href: url, download: 'silicon_walkthrough.md'}).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      say('Walkthrough downloaded as silicon_walkthrough.md');
+    }
+  } catch (error) { say(`No walkthrough: ${error.message}`); }
+});
+
+function fromHash() {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  Object.assign(view, {tab: hash.get('tab') || view.tab, benchmark: hash.get('benchmark') || view.benchmark, time: hash.get('t') || view.time});
+}
+async function start() {
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const system = () => { if (!host.theme) document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light'; };
+  dark.addEventListener('change', system);
+  system();
+  if (!embedded) {
+    fromHash();
+    window.addEventListener('hashchange', () => { fromHash(); render(); });
+    render();
+    return load();
+  }
+  render();
+  try {
+    const answer = await request('ui/initialize', {protocolVersion: '2026-01-26', appInfo: {name: 'siliconmoon-dashboard', version: '1.0.0'}, appCapabilities: {availableDisplayModes: ['inline', 'fullscreen']}});
+    host = answer.hostContext || {};
+    theme(host);
+    post({method: 'ui/notifications/initialized', params: {}});
+  } catch (error) { return say(`The host refused the app: ${error.message}`); }
+  const size = () => post({method: 'ui/notifications/size-changed', params: {width: document.documentElement.scrollWidth, height: Math.ceil(document.body.getBoundingClientRect().height)}});
+  new ResizeObserver(size).observe(document.body);
+  return load();
+}
+start();
+</script>
+</body>
+</html>

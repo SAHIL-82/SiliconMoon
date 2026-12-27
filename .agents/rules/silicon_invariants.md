@@ -24,3 +24,7 @@ cause, and never look for another route to the same action.
    engines create receipts. Never write or edit one, nor anything under `.siliconmoon/`.
 5. **No foundry material.** Never read, paste, store or transmit proprietary PDK data or
    text marked confidential. Open PDKs such as sky130 are fine.
+
+Run the engines from the repository root with `.venv/bin/python3`; the system's Python lacks their
+packages. The workflows are in `.agents/skills/`. In reports, call a result signed off only if
+`show_dashboard` marks it `SEALED`.

@@ -4,6 +4,7 @@
     python3 benchmarks/bench.py rca [NAME...]     find the root cause from the two FSTs
     python3 benchmarks/bench.py audit [NAME...]   judge every assertion in sva/ on both variants
     python3 benchmarks/bench.py capture [NAME...] cut the post-silicon traces out of the FSTs
+    python3 benchmarks/bench.py report [NAME...]  rca and audit, as work/wave_rca/report.json
 
 Each benchmark holds the design as an agent sees it, with one bug in it. Its fixed twin,
 expected outputs, scoreboard and formal constraints are referees, which only a human may
@@ -26,7 +27,9 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 HERE = Path(__file__).resolve().parent
 sys.path.append(str(HERE.parent / "engines" / "wave_rca"))
@@ -44,6 +47,9 @@ SILICON = {
     },
 }
 MAX_FST_BYTES = 5 * 1000 * 1000
+REPORT = HERE.parent / "work" / "wave_rca" / "report.json"
+# What the report shows of the waveforms: cycles before and after the first divergence, and signals.
+REPORT_WINDOW, REPORT_SIGNALS = 8, 12
 GOLDEN, SHIPPED = "golden", "shipped"
 
 
@@ -239,6 +245,110 @@ def capture(names: list) -> int:
     return 0
 
 
+def _relative(path: Path) -> str:
+    return str(path.relative_to(HERE.parent)) if path.is_relative_to(HERE.parent) else str(path)
+
+
+def excerpt(bench: Bench, found: dict) -> dict:
+    """Both runs around the first divergence, for the signals its explanation is about. A sample is named
+    after the rising edge that starts its cycle and holds what has settled when the clock falls."""
+    from wave_mcp import server as wave_mcp
+    from wave_mcp.timeutil import format_fst_time
+
+    config, first = bench.config, found["first_divergence"]
+    roots = found["root_causes"]
+    # Causes first: the list is cut at REPORT_SIGNALS.
+    names = [r["signal"] for r in roots] + first["signals"] + [s for r in roots for s in (*r["trail"], *r["inputs"])]
+    names = list(dict.fromkeys(names))[:REPORT_SIGNALS]
+    prefix, clock = "TOP.", f"TOP.{config['top']}.{config['clock']}"
+    runs = []
+    with tempfile.TemporaryDirectory(prefix="excerpt_") as work:
+        for variant in (GOLDEN, SHIPPED):
+            session = wave_mcp.prepare_session(
+                str(bench.fst(variant)), out_dir=f"{work}/{variant}", top=config["top"],
+                filelist=[str(p) for p in bench.rtl(SHIPPED)],
+            )  # fmt: skip
+
+            def sample(paths: list, edge: str) -> list:
+                return wave_mcp.sample_at_clock(
+                    paths, clock=clock, edge=edge, limit=10_000_000, session_id=session["session_id"]
+                )["cycles"]  # fmt: skip
+
+            edges = [c["time_units"] for c in sample([clock], "rising")]
+            settled = sample([prefix + n for n in names], "falling")
+            runs.append({})
+            for cycle in range(max(first["cycle"] - REPORT_WINDOW, 0), min(first["cycle"] + REPORT_WINDOW + 1, len(edges))):
+                row = next((c for c in settled if c["time_units"] > edges[cycle]), None)
+                if row:
+                    time = format_fst_time(edges[cycle], session["timescale_exp"])
+                    runs[-1][cycle, time] = [row["values"][prefix + n] for n in names]
+            wave_mcp.close_session(session["session_id"])
+    passing, failing = runs
+    return {
+        "signals": [n.removeprefix(f"{config['top']}.") for n in names],
+        "samples": [
+            {"cycle": key[0], "time": key[1], "pass": passing[key], "fail": failing[key]} for key in failing if key in passing
+        ],
+    }
+
+
+def report(names: list, out: Path = REPORT, receipts: Optional[Path] = None) -> int:
+    """Exports what `rca` and `audit` find, for the dashboard. Unlike `audit`, it has the firewall
+    issue a receipt for each TRUSTWORTHY verdict."""
+    import rca_runner
+    import sva_firewall
+
+    benchmarks = {}
+    for name in names:
+        bench = Bench(name)
+        found = rca_runner.analyse(bench.rca())
+        top = f"{bench.config['top']}."
+        window = excerpt(bench, found) if found["first_divergence"] else None
+        injected = json.loads(bench.referee("golden_ref", "root_cause.json").read_text())["signal"].removeprefix(top)
+        for root in found["root_causes"]:
+            for driver in root["drivers"]:
+                driver["file"] = _relative(Path(driver["file"]))
+            root["signal"] = root["signal"].removeprefix(top)
+            root["trail"] = [s.removeprefix(top) for s in root["trail"]]
+            root["inputs"] = {s.removeprefix(top): v for s, v in root["inputs"].items()}
+            root["unseen"] = [s.removeprefix(top) for s in root["unseen"]]
+        if found["first_divergence"]:
+            found["first_divergence"]["signals"] = [s.removeprefix(top) for s in found["first_divergence"]["signals"]]
+        audits = []
+        for variant in (GOLDEN, SHIPPED) if name in NAMES else ():
+            for sva in sorted((bench.root / "sva").glob("*.sva")):
+                receipt = sva_firewall.audit(bench.job(variant, sva.stem))
+                sealed = receipt["verdict"] == sva_firewall.TRUSTWORTHY
+                audits.append(
+                    {
+                        "variant": variant, **{k: receipt["assertion"][k] for k in ("file", "sha256", "label", "text")},
+                        **{k: receipt[k] for k in ("verdict", "reason", "checks", "mutation", "bound")},
+                        "receipt": sva_firewall.issue(receipt, receipts).name if sealed else None,
+                    }
+                )  # fmt: skip
+                print(f"{name}/{variant:<8} {sva.stem:<8} {receipt['verdict']:<12} {receipt['reason']}")
+        evidence = [bench.fst(GOLDEN), bench.fst(SHIPPED), *bench.rtl(SHIPPED), *bench.rtl(GOLDEN)]
+        benchmarks[name] = {
+            "top": bench.config["top"], "clock": bench.config["clock"],
+            "passing": _relative(bench.fst(GOLDEN)), "failing": _relative(bench.fst(SHIPPED)),
+            "rca": {k: found[k] for k in ("coverage", "compared", "first_divergence", "root_causes")},
+            "injected_bug": injected, "injected_bug_found": injected in [r["signal"] for r in found["root_causes"]],
+            "window": window, "assertions": audits,
+            "files": {_relative(p): sva_firewall.stage0_governor.digest(p) for p in evidence},
+        }  # fmt: skip
+        print(f"{name}: root cause {', '.join(r['signal'] for r in found['root_causes']) or 'not found'}")
+    data = {
+        "schema": "siliconmoon.wave_rca/1",
+        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "tool_version": sva_firewall._tool_version(),
+        "benchmarks": benchmarks,
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, indent=2) + "\n")
+    print(f"wrote {out}")
+    return 0
+
+
 def main(argv: list) -> int:
     parser = argparse.ArgumentParser(description="SiliconMoon RTL benchmarks")
     commands = parser.add_subparsers(required=True)
@@ -247,6 +357,7 @@ def main(argv: list) -> int:
         (rca, "find the root cause from the two FSTs"),
         (audit, "judge every assertion on both variants"),
         (capture, "cut the post-silicon traces out of the FSTs"),
+        (report, "export root causes and audits for the dashboard, with receipts"),
     ):
         known = {audit: NAMES, capture: tuple(SILICON)}.get(action, NAMES + COMPOSITIONAL)
         cli = commands.add_parser(action.__name__, help=purpose)

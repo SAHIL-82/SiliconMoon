@@ -1,12 +1,26 @@
 {
   "mcpServers": {
     "wave-mcp": {
-      "command": "python3",
-      "args": ["-m", "wave_mcp.server"]
+      "command": "/Users/sahil/SiliconMoon/.venv/bin/python3",
+      "args": [
+        "-m",
+        "wave_mcp.server"
+      ],
+      "cwd": "/Users/sahil/SiliconMoon"
     },
     "postsilicon-mcp": {
-      "command": "python3",
-      "args": ["engines/ppa_postsilicon/postsilicon_mcp.py"]
+      "command": "/Users/sahil/SiliconMoon/.venv/bin/python3",
+      "args": [
+        "/Users/sahil/SiliconMoon/engines/ppa_postsilicon/postsilicon_mcp.py"
+      ],
+      "cwd": "/Users/sahil/SiliconMoon"
+    },
+    "siliconmoon": {
+      "command": "/Users/sahil/SiliconMoon/.venv/bin/python3",
+      "args": [
+        "/Users/sahil/SiliconMoon/mcp-app/server.py"
+      ],
+      "cwd": "/Users/sahil/SiliconMoon"
     }
   }
 }
