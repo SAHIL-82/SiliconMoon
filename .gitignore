@@ -19,3 +19,6 @@ tmp/**/*.fst
 .env
 *.local.json
 node_modules/
+
+# Local machine-sealed receipts
+okf/receipts/*.json
