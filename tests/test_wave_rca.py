@@ -51,11 +51,12 @@ pytestmark = pytest.mark.skipif(_missing is not None, reason=str(_missing))
 
 @pytest.fixture(scope="session", autouse=True)
 def private_state(tmp_path_factory):
-    """Keep lint records and the signing key of these runs out of the repository."""
+    """Keep lint records and the keys of these runs out of the repository."""
     patch = pytest.MonkeyPatch()
     state = tmp_path_factory.mktemp("state")
     patch.setattr(stage0_governor, "RECORDS", state / "stage0")
     patch.setattr(fw, "SIGNING_KEY", state / "receipts.pem")
+    patch.setattr(validator, "SEAL_KEY", state / "seal.key")
     yield
     patch.undo()
 
@@ -111,9 +112,9 @@ def test_benchmarks_work_the_same_once_the_referees_are_installed(tmp_path, monk
     for name in bench.NAMES:
         for kind in ("golden_ref", "scoreboards", "formal/constraints"):
             draft = home / "_staged_referees" / name / f"{kind}.staged"
-            if draft.is_dir():  # not yet promoted in this checkout
-                (home / name / kind).parent.mkdir(exist_ok=True)
-                draft.rename(home / name / kind)
+            if draft.is_dir():  # not yet promoted in this checkout, or not all of it
+                shutil.copytree(draft, home / name / kind, dirs_exist_ok=True)
+                shutil.rmtree(draft)
         target = bench.Bench(name)
         assert target.root in target.rtl(GOLDEN)[0].parents
         assert referee_lock.is_locked(target.job(GOLDEN, "strong").constraints)
@@ -485,12 +486,39 @@ def test_constraints_an_agent_could_edit_do_not_back_sign_off(signed_off, tmp_pa
 def test_uncommitted_rtl_has_no_commit_to_name(signed_off):
     top = signed_off["rtl"][0]
     original = top.read_text()
-    assert fw._rtl_commit(signed_off["rtl"]) == signed_off["head"]
+    assert fw.rtl_commit(signed_off["rtl"]) == signed_off["head"]
     try:
         top.write_text(original + "// edited\n")
-        assert fw._rtl_commit(signed_off["rtl"]) is None
+        assert fw.rtl_commit(signed_off["rtl"]) is None
     finally:
         top.write_text(original)
+
+
+def put(receipt: dict, directory: Path) -> Path:
+    """Files any receipt under its correct hash, as a forger would."""
+    data = json.dumps(receipt).encode()
+    path = directory / f"{hashlib.sha256(data).hexdigest()}.json"
+    path.write_bytes(data)
+    return path
+
+
+def test_a_receipt_without_this_machines_seal_backs_nothing(signed_off, tmp_path, monkeypatch):
+    genuine = json.loads(fw.issue(signed_off["receipt"], tmp_path).read_text())
+    monkeypatch.setattr(validator, "RECEIPTS", tmp_path)
+    unsealed = {k: v for k, v in genuine.items() if k != "seal"}
+    assert "signature" in unsealed  # a valid signature is no substitute
+    for forged, why in (
+        (unsealed, "not sealed"),
+        ({**genuine, "seal": "0" * 64}, "forged"),
+        ({**genuine, "reason": "trust me"}, "forged"),
+    ):
+        path = put(forged, tmp_path)
+        with pytest.raises(validator.Invalid, match=why):
+            validator.validate(okf_document(forged, path))
+        with pytest.raises(fw.AuditError):
+            fw.verify(path)
+    # Another machine cannot check the seal, but it can check the signature.
+    assert fw.verify(put(unsealed, tmp_path), genuine["signature"]["public_key"])["verdict"] == fw.TRUSTWORTHY
 
 
 def test_signature_covers_the_whole_receipt(signed_off, tmp_path):
@@ -498,10 +526,7 @@ def test_signature_covers_the_whole_receipt(signed_off, tmp_path):
     assert fw.verify(path)["verdict"] == fw.TRUSTWORTHY
 
     def store(receipt: dict) -> Path:
-        data = json.dumps(receipt).encode()
-        forged = tmp_path / f"{hashlib.sha256(data).hexdigest()}.json"
-        forged.write_bytes(data)
-        return forged
+        return put(receipt, tmp_path)
 
     genuine = json.loads(path.read_text())
     with pytest.raises(fw.AuditError, match="signature does not match"):

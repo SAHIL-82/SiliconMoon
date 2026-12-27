@@ -92,7 +92,7 @@ class Sandbox:
             cwd=self.root, env=self.env, capture_output=True, text=True,
         )
 
-    def receipt(self, **changes) -> str:
+    def receipt(self, sealed: bool = True, **changes) -> str:
         body = {
             "oracle": "formal",
             "verdict": "TRUSTWORTHY",
@@ -101,6 +101,10 @@ class Sandbox:
             "checks": {"cover": "PASS", "mutation_kill": "PASS"},
             **changes,
         }
+        if sealed:
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(validator, "SEAL_KEY", self.root / ".siliconmoon" / "keys" / "seal.key")
+                body = validator.seal(body)
         data = json.dumps(body)
         sha = hashlib.sha256(data.encode()).hexdigest()
         self.put(f"okf/receipts/{sha}.json", data)
@@ -851,6 +855,16 @@ def test_untrustworthy_receipts_are_rejected(box, host, changes):
     assert "validator" in box.write(host, "okf/alu.md", document(box.receipt(**changes)))
 
 
+@pytest.mark.parametrize("oracle", validator.ORACLE_CHECKS)
+def test_unsealed_receipts_are_rejected(box, host, oracle):
+    claims = {"oracle": oracle, "checks": dict.fromkeys(validator.ORACLE_CHECKS[oracle], "PASS")}
+    assert box.write(host, "okf/alu.md", document(box.receipt(**claims))) == {}
+    unsealed = box.receipt(sealed=False, **claims)
+    assert "not sealed" in box.write(host, "okf/alu.md", document(unsealed))["validator"]
+    forged = box.receipt(sealed=False, seal="0" * 64, **claims)
+    assert "forged" in box.write(host, "okf/alu.md", document(forged))["validator"]
+
+
 def test_tampered_receipt_is_rejected(box, host):
     sha = box.receipt(verdict="PROVEN")
     path = box.root / f"okf/receipts/{sha}.json"
@@ -947,9 +961,12 @@ def test_host_timeouts_leave_room_for_our_own_deadline():
 
 
 @pytest.mark.parametrize("name", [".mcp.json", ".agents/mcp_config.json"])
-def test_wave_mcp_is_configured(name):
-    server = json.loads((ROOT / name).read_text())["mcpServers"]["wave-mcp"]
-    assert "python3" in server["command"] and server["args"] == ["-m", "wave_mcp.server"]
+def test_mcp_servers_are_configured(name):
+    servers = json.loads((ROOT / name).read_text())["mcpServers"]
+    assert all("python3" in server["command"] for server in servers.values())
+    assert servers["wave-mcp"]["args"] == ["-m", "wave_mcp.server"]
+    (script,) = servers["postsilicon-mcp"]["args"]
+    assert (ROOT / script).is_file()
 
 
 def test_antigravity_rules_will_load():

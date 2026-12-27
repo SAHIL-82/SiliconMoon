@@ -12,7 +12,7 @@ and starts over:
     cover          each node's antecedent can happen in the full design
     bmc, mutation_kill   the sign-off audit of engine 1, on the full design without any lemma
 
-Each target gets a signed receipt that core/okf/validator.py accepts if all of these pass.
+Each target gets a signed and sealed receipt that core/okf/validator.py accepts if all of these pass.
 
 Two things make a node cheaper to prove, and both only ever allow more behaviour than the real
 design has. Proving a module on its own leaves its inputs unconstrained. A cut replaces a signal

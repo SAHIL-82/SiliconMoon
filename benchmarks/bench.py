@@ -3,6 +3,7 @@
     python3 benchmarks/bench.py run [NAME...]     rebuild both variants and rewrite the FSTs
     python3 benchmarks/bench.py rca [NAME...]     find the root cause from the two FSTs
     python3 benchmarks/bench.py audit [NAME...]   judge every assertion in sva/ on both variants
+    python3 benchmarks/bench.py capture [NAME...] cut the post-silicon traces out of the FSTs
 
 Each benchmark holds the design as an agent sees it, with one bug in it. Its fixed twin,
 expected outputs, scoreboard and formal constraints are referees, which only a human may
@@ -11,6 +12,10 @@ install, so they start as drafts in `_staged_referees/` under directory names en
 
 Both variants run the same stimulus. The fixed one writes `golden/pass.fst` and the shipped
 one `failing/fail.fst`, so the first difference between the two is the bug's first effect.
+
+A post-silicon trace is what a chip made from the shipped design would give away: a few signals
+for a few cycles. `silicon/trace.json` holds it, and the referee `golden_ref/silicon_reference.json`
+has the same signals of the fixed design.
 """
 from __future__ import annotations
 
@@ -19,6 +24,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,6 +35,14 @@ import toolchain  # noqa: E402
 NAMES = ("cpu_riscv_div_race", "gpu_warp_arbiter_deadlock", "tpu_systolic_underfill")
 # Proved by engine 2 instead of audited by engine 1: python3 engines/cpu_formal/cegar_loop.py NAME
 COMPOSITIONAL = ("cpu_ooo_pipeline",)
+# What can be seen of the chip, and for how many cycles before and after the first failure.
+SILICON = {
+    "cpu_riscv_div_race": {
+        "pins": ("d_vld", "d_rdy", "irq", "trap_enter", "w_vld"),
+        "trace_buffer": ("u_div.ctr",),
+        "window": (24, 8),
+    },
+}
 MAX_FST_BYTES = 5 * 1000 * 1000
 GOLDEN, SHIPPED = "golden", "shipped"
 
@@ -51,12 +65,22 @@ class Bench:
 
     def referee(self, kind: str, *rest: str) -> Path:
         """A path below `kind` ("golden_ref", "scoreboards" or "formal/constraints")."""
-        installed = self.root / kind
-        base = installed if installed.is_dir() else HERE / "_staged_referees" / self.name / f"{kind}.staged"
-        path = base.joinpath(*rest)
-        if not path.exists():
-            raise BenchError(f"{self.name}: referee {kind}/{'/'.join(rest)} is neither installed nor staged")
-        return path
+        for base in (self.root / kind, self.draft(kind)):
+            if base.joinpath(*rest).exists():
+                return base.joinpath(*rest)
+        raise BenchError(f"{self.name}: referee {kind}/{'/'.join(rest)} is neither installed nor staged")
+
+    def draft(self, kind: str) -> Path:
+        """Where referees of this kind wait for a human to install them."""
+        return HERE / "_staged_referees" / self.name / f"{kind}.staged"
+
+    @property
+    def silicon_trace(self) -> Path:
+        return self.root / "silicon" / "trace.json"
+
+    @property
+    def silicon_reference(self) -> Path:
+        return self.referee("golden_ref", "silicon_reference.json")
 
     def rtl(self, variant: str) -> list:
         """Source files, top first. The golden variant swaps in the referee's fixed copies."""
@@ -154,6 +178,67 @@ def audit(names: list) -> int:
     return 0
 
 
+def captures(bench: Bench) -> tuple:
+    """The silicon trace and its reference, cut out of the curated FSTs."""
+    from wave_mcp import server as wave_mcp
+
+    config, seen = bench.config, SILICON[bench.name]
+    signals, scope = [*seen["pins"], *seen["trace_buffer"]], f"TOP.{config['top']}."
+    tables = []
+    with tempfile.TemporaryDirectory(prefix="capture_") as work:
+        for variant in (SHIPPED, GOLDEN):
+            session = wave_mcp.prepare_session(
+                str(bench.fst(variant)), out_dir=f"{work}/{variant}", top=config["top"],
+                filelist=[str(p) for p in bench.rtl(variant)],
+            )["session_id"]  # fmt: skip
+            # Inputs change while the clock falls. What has settled then is what the next rising edge
+            # acts on (see common/tb.h), and what a trace buffer would store.
+            cycles = wave_mcp.sample_at_clock(
+                [scope + s for s in signals], clock=scope + config["clock"], edge="falling", limit=10_000_000,
+                session_id=session,
+            )["cycles"]  # fmt: skip
+            wave_mcp.close_session(session)
+            tables.append({c["time_units"] // 10: [int(c["values"][scope + s], 2) for s in signals] for c in cycles})
+    silicon, reference = tables
+    fail = next(cycle for cycle in silicon if silicon[cycle] != reference[cycle])
+    window = range(fail - seen["window"][0], fail + seen["window"][1])
+    common = {
+        "schema": "siliconmoon.trace_capture/1", "top": config["top"], "clock": config["clock"],
+        "constants": {"rst_n": 1}, "trace_buffer": list(seen["trace_buffer"]), "signals": signals,
+    }  # fmt: skip
+    wrong = [n for n in range(len(seen["pins"])) if silicon[fail][n] != reference[fail][n]]
+    reported = {"cycle": fail, "expected": {signals[n]: reference[fail][n] for n in wrong}}
+    return (
+        {**common, "fail": reported, "samples": [[c, *silicon[c]] for c in window]},
+        {**common, "samples": [[c, *reference[c]] for c in window]},
+    )
+
+
+def as_text(capture: dict) -> str:
+    """JSON with one line per cycle."""
+    head = json.dumps({k: v for k, v in capture.items() if k != "samples"}, indent=2)
+    rows = ",\n    ".join(json.dumps(row) for row in capture["samples"])
+    return f'{head[:-2]},\n  "samples": [\n    {rows}\n  ]\n}}\n'
+
+
+def capture(names: list) -> int:
+    for name in names:
+        bench = Bench(name)
+        silicon, reference = map(as_text, captures(bench))
+        bench.silicon_trace.parent.mkdir(exist_ok=True)
+        bench.silicon_trace.write_text(silicon)
+        print(f"wrote {bench.silicon_trace.relative_to(HERE.parent)}")
+        installed = bench.root / "golden_ref" / "silicon_reference.json"
+        if installed.is_file() and installed.read_text() == reference:
+            continue
+        draft = bench.draft("golden_ref") / installed.name
+        draft.parent.mkdir(parents=True, exist_ok=True)
+        draft.write_text(reference)
+        print("staged a referee, which only a human may install:")
+        print(f"    mv {draft.relative_to(HERE.parent)} {installed.relative_to(HERE.parent)}")
+    return 0
+
+
 def main(argv: list) -> int:
     parser = argparse.ArgumentParser(description="SiliconMoon RTL benchmarks")
     commands = parser.add_subparsers(required=True)
@@ -161,8 +246,9 @@ def main(argv: list) -> int:
         (run, "rebuild both variants and rewrite their FSTs"),
         (rca, "find the root cause from the two FSTs"),
         (audit, "judge every assertion on both variants"),
+        (capture, "cut the post-silicon traces out of the FSTs"),
     ):
-        known = NAMES if action is audit else NAMES + COMPOSITIONAL
+        known = {audit: NAMES, capture: tuple(SILICON)}.get(action, NAMES + COMPOSITIONAL)
         cli = commands.add_parser(action.__name__, help=purpose)
         cli.add_argument("names", nargs="*", metavar="NAME", help=f"any of {', '.join(known)} (default: all)")
         cli.set_defaults(action=action, known=known)

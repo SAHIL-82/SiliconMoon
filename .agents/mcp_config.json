@@ -3,6 +3,10 @@
     "wave-mcp": {
       "command": "python3",
       "args": ["-m", "wave_mcp.server"]
+    },
+    "postsilicon-mcp": {
+      "command": "python3",
+      "args": ["engines/ppa_postsilicon/postsilicon_mcp.py"]
     }
   }
 }

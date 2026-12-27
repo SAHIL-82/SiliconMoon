@@ -6,6 +6,7 @@ Everything that only needs some design uses a small counter.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import shutil
@@ -44,11 +45,12 @@ pytestmark = pytest.mark.skipif(_missing is not None, reason=str(_missing))
 
 @pytest.fixture(scope="session", autouse=True)
 def private_state(tmp_path_factory):
-    """Keep lint records and the signing key of these runs out of the repository."""
+    """Keep lint records and the keys of these runs out of the repository."""
     patch = pytest.MonkeyPatch()
     state = tmp_path_factory.mktemp("state")
     patch.setattr(stage0_governor, "RECORDS", state / "stage0")
     patch.setattr(fw, "SIGNING_KEY", state / "receipts.pem")
+    patch.setattr(validator, "SEAL_KEY", state / "seal.key")
     yield
     patch.undo()
 
@@ -117,6 +119,24 @@ def test_the_certificate_backs_an_okf_document(proof, tmp_path, monkeypatch):
         missing = {k: v for k, v in receipt["checks"].items() if k != check}
         with pytest.raises(validator.Invalid, match=check):
             validator.validate(document({**receipt, "checks": missing}))
+
+
+def test_a_certificate_without_the_seal_backs_nothing(proof, tmp_path, monkeypatch):
+    (receipt,) = proof["outcome"].receipts
+    genuine = json.loads(fw.issue(receipt, tmp_path).read_text())
+    monkeypatch.setattr(validator, "RECEIPTS", tmp_path)
+    for forged, why in (
+        ({k: v for k, v in genuine.items() if k != "seal"}, "not sealed"),
+        ({**genuine, "proof": {**genuine["proof"], "strength": "ABSOLUTE"}}, "forged"),
+    ):
+        data = json.dumps(forged).encode()
+        sha = hashlib.sha256(data).hexdigest()
+        (tmp_path / f"{sha}.json").write_bytes(data)
+        with pytest.raises(validator.Invalid, match=why):
+            validator.validate(
+                f"---\nrtl_commit: {proof['head']}\ntool_version: {receipt['tool_version']}\n"
+                f"receipt_sha256: {sha}\nstale_after: 2999-01-01\n---\nThe pipeline is correct.\n"
+            )
 
 
 def test_the_graph_is_exported_for_rendering(proof):

@@ -8,8 +8,8 @@ An OKF document is a Markdown file under an `okf/` directory whose YAML frontmat
     stale_after     UTC date, or timestamp with offset, after which it cannot be trusted
 
 A receipt counts only if its bytes match that hash, its verdict is TRUSTWORTHY, it describes
-the same commit and tool, and every check its oracle requires is PASS. A bare solver PROVEN
-is rejected. Receipts of a SEALED oracle must also carry the seal of this machine's key.
+the same commit and tool, it carries the seal of this machine's key, and every check its oracle
+requires is PASS. A bare solver PROVEN is rejected.
 
     python3 core/okf/validator.py check [FILE...]     validate documents (default: all of okf/)
     python3 core/okf/validator.py --hook HOST         PreToolUse gate
@@ -35,16 +35,19 @@ RECEIPTS = hc.ROOT / "okf" / "receipts"
 REQUIRED = ("rtl_commit", "tool_version", "receipt_sha256", "stale_after")
 # Checks each oracle must have passed. An engine that adds an oracle registers it here.
 ORACLE_CHECKS = {
-    "formal": ("cover", "mutation_kill"),
+    "formal": ("cover", "mutation_kill"),  # engines/wave_rca/sva_firewall.py
     "formal_graph": ("graph_sound", "proof", "cover", "mutation_kill"),  # engines/cpu_formal/tcb.py
     "accel_campaign": (  # engines/accel_opt/victory_auditor.py
         "referees_locked", "simulator_pinned", "numerics", "work_accounted",
         "claim_reproduced", "generalizes", "speedup", "canaries_rejected",
     ),
+    "ppa_postsilicon": (  # engines/ppa_postsilicon/fix_auditor.py
+        "referees_locked", "stage0_lint", "silicon_matches_rtl", "fix_at_suspect", "reference_reproduced",
+        "ppa_area", "ppa_depth", "ppa_latches",
+    ),
 }  # fmt: skip
-# Oracles whose receipts count only with a seal. It shows that a receipt left its engine unaltered;
-# it cannot stop a process with the same user's file access from reading the key.
-SEALED = frozenset({"accel_campaign"})
+# Seals the receipts of every oracle. A seal shows that a receipt left its engine unaltered; it
+# cannot stop a process with the same user's file access from reading the key.
 SEAL_KEY = hc.ROOT / ".siliconmoon" / "keys" / "seal.key"
 
 
@@ -113,6 +116,16 @@ def seal(receipt: dict) -> dict:
     return {**receipt, "seal": _seal(receipt)}
 
 
+def store(receipt: dict, directory: Optional[Path] = None) -> Path:
+    """Seal a receipt and file it under the hash of its bytes, where documents refer to it."""
+    data = (json.dumps(seal(receipt), indent=2, sort_keys=True) + "\n").encode()
+    directory = directory or RECEIPTS
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{hashlib.sha256(data).hexdigest()}.json"
+    path.write_bytes(data)
+    return path
+
+
 def _check_seal(receipt: dict) -> None:
     value = receipt.get("seal")
     if not isinstance(value, str) or not value.isascii():
@@ -172,8 +185,7 @@ def validate(text: str, now: Optional[datetime] = None) -> None:
     oracle, checks = receipt.get("oracle"), receipt.get("checks")
     if not isinstance(oracle, str) or oracle not in ORACLE_CHECKS:
         raise Invalid(f"receipt comes from an unregistered oracle {str(oracle)[:40]!r}")
-    if oracle in SEALED:
-        _check_seal(receipt)
+    _check_seal(receipt)
     if not isinstance(checks, dict):
         raise Invalid("receipt has no checks")
     failed = [c for c in {*ORACLE_CHECKS[oracle], *checks} if checks.get(c) != "PASS"]

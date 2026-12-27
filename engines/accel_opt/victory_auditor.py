@@ -243,12 +243,7 @@ def issue(receipt: dict, directory: Optional[Path] = None) -> Path:
     """Seal a TRUSTWORTHY receipt and store it under the hash of its bytes, where OKF looks for it."""
     if receipt["verdict"] != TRUSTWORTHY:
         raise AuditError(f"a {receipt['verdict']} campaign gets no receipt")
-    data = (json.dumps(validator.seal(receipt), indent=2, sort_keys=True) + "\n").encode()
-    directory = directory or validator.RECEIPTS
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{hashlib.sha256(data).hexdigest()}.json"
-    path.write_bytes(data)
-    return path
+    return validator.store(receipt, directory)
 
 
 def summary(receipt: dict) -> str:

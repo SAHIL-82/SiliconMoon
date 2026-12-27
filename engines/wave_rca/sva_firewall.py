@@ -49,17 +49,17 @@ from pyslang import ast, syntax
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE)]
-sys.path.append(str(HERE.parents[1] / "core" / "hooks"))
+sys.path += [str(HERE.parents[1] / "core" / "hooks"), str(HERE.parents[1] / "core" / "okf")]
 import hook_common as hc  # noqa: E402
 import referee_lock  # noqa: E402
 import rtl_mutate  # noqa: E402
 import stage0_governor  # noqa: E402
 import toolchain  # noqa: E402
+import validator  # noqa: E402
 from elab import Design, ElaborationError, elaborate, is_signal, read_source, symbols  # noqa: E402
 from sva_lower import Monitor, Unsupported, lower  # noqa: E402
 
 MAX_DEPTH = 20
-RECEIPTS = hc.ROOT / "okf" / "receipts"
 SIGNING_KEY = hc.ROOT / ".siliconmoon" / "keys" / "receipts.pem"
 ENGINE = "smtbmc bitwuzla"
 
@@ -419,7 +419,7 @@ def _mutation_score(job: Job, prover: Prover, harness: Harness, design: Design, 
     }
 
 
-def _rtl_commit(files: tuple) -> Optional[str]:
+def rtl_commit(files: tuple) -> Optional[str]:
     """HEAD, but only if it holds exactly these bytes. Otherwise there is no commit to name."""
 
     def git(*args: str) -> str:
@@ -498,7 +498,7 @@ def audit(job: Job, work: Optional[Path] = None) -> dict:
         "oracle": "formal",
         "verdict": verdict,
         "reason": reason,
-        "rtl_commit": _rtl_commit(job_files),
+        "rtl_commit": rtl_commit(job_files),
         "tool_version": _tool_version(),
         "checks": checks,
         "assertion": {
@@ -525,7 +525,7 @@ def audit(job: Job, work: Optional[Path] = None) -> dict:
 
 
 def _canonical(receipt: dict) -> bytes:
-    unsigned = {k: v for k, v in receipt.items() if k != "signature"}
+    unsigned = {k: v for k, v in receipt.items() if k not in ("signature", "seal")}
     return json.dumps(unsigned, sort_keys=True, separators=(",", ":")).encode()
 
 
@@ -548,7 +548,10 @@ def _public_bytes(key: Ed25519PublicKey) -> bytes:
 
 
 def issue(receipt: dict, directory: Optional[Path] = None) -> Path:
-    """Sign a receipt and store it under the hash of its bytes, where the OKF validator looks."""
+    """Sign and seal a receipt, and store it where the OKF validator looks.
+
+    The validator, which has no packages to rely on, checks the seal. The signature is for others:
+    it can be verified on any machine that knows the public key."""
     key = _signing_key()
     signed = {
         **receipt,
@@ -558,19 +561,15 @@ def issue(receipt: dict, directory: Optional[Path] = None) -> Path:
             "value": base64.b64encode(key.sign(_canonical(receipt))).decode(),
         },
     }
-    data = (json.dumps(signed, indent=2, sort_keys=True) + "\n").encode()
-    directory = directory or RECEIPTS
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{hashlib.sha256(data).hexdigest()}.json"
-    path.write_bytes(data)
-    return path
+    return validator.store(signed, directory)
 
 
 def verify(path: Path, public_key: Optional[str] = None) -> dict:
     """The receipt at `path`, if its name, signature and signer check out. Raises AuditError.
 
     The signer must be `public_key` (hex), by default this machine's own key: a receipt that
-    vouches for itself with a key of its own proves nothing.
+    vouches for itself with a key of its own proves nothing. A receipt of this machine must also
+    carry its seal, which nobody else can check.
     """
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != path.stem:
@@ -586,6 +585,11 @@ def verify(path: Path, public_key: Optional[str] = None) -> dict:
         raise AuditError("not a signed receipt") from None
     except InvalidSignature:
         raise AuditError("the signature does not match the contents") from None
+    if public_key is None:
+        try:
+            validator.authenticate(path)
+        except validator.Invalid as exc:
+            raise AuditError(str(exc)) from None
     return receipt
 
 
