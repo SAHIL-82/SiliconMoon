@@ -1,0 +1,6 @@
+{
+  "twin_of_search_a": {"seqs": 128, "base": 6, "tail": 4, "d_in": 320, "d_out": 192, "seed": 9021},
+  "large_layer": {"seqs": 96, "base": 5, "tail": 4, "d_in": 448, "d_out": 256, "seed": 9022},
+  "small_layer": {"seqs": 320, "base": 7, "tail": 3, "d_in": 64, "d_out": 64, "seed": 9023},
+  "odd_widths": {"seqs": 200, "base": 4, "tail": 5, "d_in": 200, "d_out": 100, "seed": 9024}
+}

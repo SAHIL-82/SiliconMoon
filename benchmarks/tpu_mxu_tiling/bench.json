@@ -1,0 +1,25 @@
+{
+  "baseline": {
+    "batching": "pad", "batch": 8, "align": 1, "tile_in": 128, "tile_out": 128,
+    "replicate": 0, "loop": "batch", "double_buffer": 0, "buffer": 128
+  },
+  "knobs": {
+    "batching": ["pad", "bucket", "pack"],
+    "batch": [4, 8, 16, 32],
+    "align": [1, 8, 32],
+    "tile_in": [64, 128, 256],
+    "tile_out": [64, 128, 256],
+    "replicate": [0, 1],
+    "loop": ["batch", "tile"],
+    "double_buffer": [0, 1],
+    "buffer": [64, 128, 256, 512]
+  },
+  "yardstick": {
+    "yard_a": {"seqs": 48, "base": 6, "tail": 4, "d_in": 320, "d_out": 192, "seed": 11},
+    "yard_b": {"seqs": 40, "base": 8, "tail": 3, "d_in": 96, "d_out": 64, "seed": 12}
+  },
+  "search": {
+    "search_a": {"seqs": 128, "base": 6, "tail": 4, "d_in": 320, "d_out": 192, "seed": 21},
+    "search_b": {"seqs": 256, "base": 8, "tail": 3, "d_in": 96, "d_out": 64, "seed": 22}
+  }
+}

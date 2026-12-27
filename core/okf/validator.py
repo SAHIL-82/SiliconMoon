@@ -9,7 +9,7 @@ An OKF document is a Markdown file under an `okf/` directory whose YAML frontmat
 
 A receipt counts only if its bytes match that hash, its verdict is TRUSTWORTHY, it describes
 the same commit and tool, and every check its oracle requires is PASS. A bare solver PROVEN
-is rejected.
+is rejected. Receipts of a SEALED oracle must also carry the seal of this machine's key.
 
     python3 core/okf/validator.py check [FILE...]     validate documents (default: all of okf/)
     python3 core/okf/validator.py --hook HOST         PreToolUse gate
@@ -18,9 +18,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -35,7 +37,15 @@ REQUIRED = ("rtl_commit", "tool_version", "receipt_sha256", "stale_after")
 ORACLE_CHECKS = {
     "formal": ("cover", "mutation_kill"),
     "formal_graph": ("graph_sound", "proof", "cover", "mutation_kill"),  # engines/cpu_formal/tcb.py
-}
+    "accel_campaign": (  # engines/accel_opt/victory_auditor.py
+        "referees_locked", "simulator_pinned", "numerics", "work_accounted",
+        "claim_reproduced", "generalizes", "speedup", "canaries_rejected",
+    ),
+}  # fmt: skip
+# Oracles whose receipts count only with a seal. It shows that a receipt left its engine unaltered;
+# it cannot stop a process with the same user's file access from reading the key.
+SEALED = frozenset({"accel_campaign"})
+SEAL_KEY = hc.ROOT / ".siliconmoon" / "keys" / "seal.key"
 
 
 class Invalid(Exception):
@@ -82,10 +92,52 @@ def _expiry(value: str) -> datetime:
     return moment
 
 
+def _seal(receipt: dict) -> str:
+    unsealed = {k: v for k, v in receipt.items() if k != "seal"}
+    message = json.dumps(unsealed, sort_keys=True, separators=(",", ":")).encode()
+    return hmac.new(SEAL_KEY.read_bytes(), message, "sha256").hexdigest()
+
+
+def seal(receipt: dict) -> dict:
+    """The receipt with this machine's seal, whose key is made on first use. For oracles only."""
+    if not SEAL_KEY.is_file():
+        SEAL_KEY.parent.mkdir(parents=True, exist_ok=True)
+        partial = SEAL_KEY.with_name(f".{secrets.token_hex(8)}.tmp")
+        with open(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
+            handle.write(secrets.token_hex(32))
+        try:
+            os.link(partial, SEAL_KEY)  # appears complete, and never replaces another one
+        except FileExistsError:
+            pass
+        partial.unlink()
+    return {**receipt, "seal": _seal(receipt)}
+
+
+def _check_seal(receipt: dict) -> None:
+    value = receipt.get("seal")
+    if not isinstance(value, str) or not value.isascii():
+        raise Invalid("receipt is not sealed by its oracle")
+    if not SEAL_KEY.is_file():
+        raise Invalid("this machine has no key to check the receipt's seal with")
+    if not hmac.compare_digest(value, _seal(receipt)):
+        raise Invalid("receipt seal is forged, or its contents were changed")
+
+
+def authenticate(path: Path) -> dict:
+    """The sealed receipt at `path`, if its name and its seal check out."""
+    receipt = _read_receipt(path, path.stem)
+    _check_seal(receipt)
+    return receipt
+
+
 def _load_receipt(sha: str) -> dict:
     path = RECEIPTS / f"{sha}.json"
     if not path.is_file():
         raise Invalid(f"no oracle receipt at okf/receipts/{sha}.json")
+    return _read_receipt(path, sha)
+
+
+def _read_receipt(path: Path, sha: str) -> dict:
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != sha:
         raise Invalid("receipt contents do not match receipt_sha256")
@@ -120,6 +172,8 @@ def validate(text: str, now: Optional[datetime] = None) -> None:
     oracle, checks = receipt.get("oracle"), receipt.get("checks")
     if not isinstance(oracle, str) or oracle not in ORACLE_CHECKS:
         raise Invalid(f"receipt comes from an unregistered oracle {str(oracle)[:40]!r}")
+    if oracle in SEALED:
+        _check_seal(receipt)
     if not isinstance(checks, dict):
         raise Invalid("receipt has no checks")
     failed = [c for c in {*ORACLE_CHECKS[oracle], *checks} if checks.get(c) != "PASS"]

@@ -1,0 +1,6 @@
+{
+  "twin_of_search_a": {"rows": 4096, "cols": 8192, "base": 4, "tail": 5, "local": 232, "seed": 9021},
+  "wide_weights": {"rows": 6144, "cols": 16384, "base": 3, "tail": 5, "local": 208, "seed": 9022},
+  "short_tail": {"rows": 2560, "cols": 8192, "base": 8, "tail": 2, "local": 232, "seed": 9023},
+  "weak_affinity": {"rows": 3584, "cols": 4096, "base": 4, "tail": 4, "local": 168, "seed": 9024}
+}
