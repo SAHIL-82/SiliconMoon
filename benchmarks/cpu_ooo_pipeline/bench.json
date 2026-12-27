@@ -1,0 +1,13 @@
+{
+  "top": "cpu_ooo_pipeline",
+  "rtl": ["cpu_ooo_pipeline.sv", "div_unit.sv", "hazard_tracker.sv", "irq_ctl.sv"],
+  "clock": "clk",
+  "reset": "!rst_n",
+  "formal": {
+    "params": {"W": 4, "AW": 2, "PW": 4},
+    "depth": 16,
+    "targets": ["cpu_ooo_pipeline.a_sequential"],
+    "contracts": ["div_unit", "cpu_ooo_pipeline"],
+    "abstract": ["u_div.ctr", "u_div.done", "u_div.accum"]
+  }
+}

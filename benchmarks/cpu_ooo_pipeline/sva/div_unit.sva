@@ -1,0 +1,41 @@
+// The divider as its user sees it: one operation at a time, from acceptance to hand-over or kill.
+logic          m_active, m_rem;
+logic [AW-1:0] m_rd;
+logic [W-1:0]  m_a, m_b;
+logic [$clog2(W+2)-1:0] m_age;
+always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        m_active <= 1'b0;
+        m_rem    <= 1'b0;
+        m_rd     <= '0;
+        m_a      <= '0;
+        m_b      <= '0;
+        m_age    <= '0;
+    end else begin
+        if (op_kill || (res_vld && res_rdy)) m_active <= 1'b0;
+        else if (op_vld && op_rdy) m_active <= 1'b1;
+        if (op_vld && op_rdy) begin
+            m_rem <= op_rem;
+            m_rd  <= op_rd;
+            m_a   <= op_a;
+            m_b   <= op_b;
+            m_age <= '0;
+        end else if (!res_vld) begin
+            m_age <= m_age + 1'b1;
+        end
+    end
+end
+
+// Assumption about the environment. The parent design has to prove it.
+i_no_kill_at_start: assert property (@(posedge clk) disable iff (!rst_n)
+    !(op_vld && op_kill));
+
+// Guarantees
+g_occupancy: assert property (@(posedge clk) disable iff (!rst_n)
+    op_rdy == !m_active && (!res_vld || m_active));
+g_tag: assert property (@(posedge clk) disable iff (!rst_n)
+    m_active |-> res_rd == m_rd);
+g_latency: assert property (@(posedge clk) disable iff (!rst_n)
+    m_active && !res_vld |-> m_age < W);
+g_result: assert property (@(posedge clk) disable iff (!rst_n)
+    res_vld |-> res == (m_rem ? (m_b == '0 ? m_a : m_a % m_b) : (m_b == '0 ? '1 : m_a / m_b)));

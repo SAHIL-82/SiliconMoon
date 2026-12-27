@@ -27,6 +27,8 @@ sys.path.append(str(HERE.parent / "engines" / "wave_rca"))
 import toolchain  # noqa: E402
 
 NAMES = ("cpu_riscv_div_race", "gpu_warp_arbiter_deadlock", "tpu_systolic_underfill")
+# Proved by engine 2 instead of audited by engine 1: python3 engines/cpu_formal/cegar_loop.py NAME
+COMPOSITIONAL = ("cpu_ooo_pipeline",)
 MAX_FST_BYTES = 5 * 1000 * 1000
 GOLDEN, SHIPPED = "golden", "shipped"
 
@@ -160,12 +162,13 @@ def main(argv: list) -> int:
         (rca, "find the root cause from the two FSTs"),
         (audit, "judge every assertion on both variants"),
     ):
+        known = NAMES if action is audit else NAMES + COMPOSITIONAL
         cli = commands.add_parser(action.__name__, help=purpose)
-        cli.add_argument("names", nargs="*", metavar="NAME", help=f"any of {', '.join(NAMES)} (default: all)")
-        cli.set_defaults(action=action)
+        cli.add_argument("names", nargs="*", metavar="NAME", help=f"any of {', '.join(known)} (default: all)")
+        cli.set_defaults(action=action, known=known)
     args = parser.parse_args(argv)
-    names = args.names or list(NAMES)
-    unknown = set(names) - set(NAMES)
+    names = args.names or list(args.known)
+    unknown = set(names) - set(args.known)
     if unknown:
         parser.error(f"unknown benchmark: {', '.join(sorted(unknown))}")
     try:

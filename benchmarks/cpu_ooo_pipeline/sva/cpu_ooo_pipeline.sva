@@ -1,0 +1,74 @@
+// Reference model: executes each instruction completely in the cycle it issues, in program order.
+// It decodes the instruction itself and only takes from the design when things happen.
+logic [2**AW-1:0][W-1:0] m_regs;
+logic [PW-1:0]           m_pc, m_epc;
+// The state just before the last divide, restored if a trap cancels it.
+logic [2**AW-1:0][W-1:0] m_undo_regs;
+logic [PW-1:0]           m_undo_pc;
+
+logic [AW-1:0] m_rd;
+logic [W-1:0]  m_a, m_b, m_result;
+logic          m_divide, m_writes;
+assign m_rd     = if_instr[7+:AW];
+assign m_a      = m_regs[if_instr[15+:AW]];
+assign m_b      = m_regs[if_instr[20+:AW]];
+assign m_divide = m_writes && if_instr[31:25] == 7'b0000001;
+always_comb begin
+    m_writes = if_instr[6:0] == 7'b0110011 && m_rd != '0;
+    m_result = '0;
+    case ({if_instr[31:25], if_instr[14:12]})
+        10'b0000000_000: m_result = m_a + m_b;
+        10'b0100000_000: m_result = m_a - m_b;
+        10'b0000000_100: m_result = m_a ^ m_b;
+        10'b0000001_101: m_result = m_b == '0 ? '1 : m_a / m_b;
+        10'b0000001_111: m_result = m_b == '0 ? m_a : m_a % m_b;
+        default: m_writes = 1'b0;
+    endcase
+end
+
+always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        m_regs      <= '0;
+        m_pc        <= PW'(32'h88);
+        m_epc       <= '0;
+        m_undo_regs <= '0;
+        m_undo_pc   <= '0;
+    end else if (trap_vld) begin
+        m_pc  <= '0;
+        m_epc <= trap_cancel ? m_undo_pc : m_pc;
+        if (trap_cancel) m_regs <= m_undo_regs;
+    end else if (iss_vld) begin
+        m_pc <= if_instr == 32'h3020_0073 ? m_epc : m_pc + PW'(4);
+        if (m_writes) m_regs[m_rd] <= m_result;
+        if (m_divide) begin
+            m_undo_regs <= m_regs;
+            m_undo_pc   <= m_pc;
+        end
+    end
+end
+
+// What the design would read from each register now, wherever the value is.
+logic [2**AW-1:0][W-1:0] m_view;
+always_comb begin
+    m_view = regs;
+    if (wb_vld) m_view[wb_rd] = wb_data;
+    if (x_vld) m_view[x_rd] = x_res;
+end
+
+// The target. Every instruction issues at the right place in the program with the operands that
+// sequential execution would have given it, whatever divides, hazards and traps came before.
+a_sequential: assert property (@(posedge clk) disable iff (!rst_n)
+    iss_vld |-> if_pc == m_pc && (!m_writes || (iss_a == m_a && iss_b == m_b)));
+
+// Interface obligation of div_unit's environment is stated in div_unit.sva. The rest are helper
+// lemmas: how the pipeline's state relates to the reference model's.
+l_busy: assert property (@(posedge clk) disable iff (!rst_n)
+    busy == (div_op_rdy ? '0 : (2**AW)'(1) << div_res_rd));
+l_regs: assert property (@(posedge clk) disable iff (!rst_n)
+    ((m_view ^ m_regs) & ~(div_op_rdy ? '0 : (2**AW*W)'({W{1'b1}}) << (div_res_rd * W))) == '0);
+l_pc: assert property (@(posedge clk) disable iff (!rst_n)
+    if_pc == m_pc && epc == m_epc);
+l_undo: assert property (@(posedge clk) disable iff (!rst_n)
+    !div_op_rdy && !overtaken |-> m_undo_regs == m_view && m_undo_pc == div_pc);
+l_result: assert property (@(posedge clk) disable iff (!rst_n)
+    div_res_vld |-> div_res == m_regs[div_res_rd]);

@@ -1,0 +1,6 @@
+{
+  "signal": "cpu_ooo_pipeline.u_div.done",
+  "file": "div_unit.sv",
+  "driver": "done <= ctr == CtrW'(1) || (done && !res_rdy && !op_kill)",
+  "summary": "A trap that cancels a divide in its very last iteration clears the hazard bit, but the divider still posts its result. One cycle later the stale quotient is written over a register that nothing protects any more."
+}

@@ -32,7 +32,10 @@ import hook_common as hc  # noqa: E402
 RECEIPTS = hc.ROOT / "okf" / "receipts"
 REQUIRED = ("rtl_commit", "tool_version", "receipt_sha256", "stale_after")
 # Checks each oracle must have passed. An engine that adds an oracle registers it here.
-ORACLE_CHECKS = {"formal": ("cover", "mutation_kill")}
+ORACLE_CHECKS = {
+    "formal": ("cover", "mutation_kill"),
+    "formal_graph": ("graph_sound", "proof", "cover", "mutation_kill"),  # engines/cpu_formal/tcb.py
+}
 
 
 class Invalid(Exception):

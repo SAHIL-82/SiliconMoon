@@ -314,8 +314,9 @@ class Prover:
         params = [f"chparam -set {k} {v} {self.job.top}" for k, v in self.job.params.items()]
         return [f"read_verilog -sv -formal {includes} {folder}/{n}" for n in names] + params + [done]
 
-    def run(self, name: str, mode: str, sources: dict, script: list, vcd: bool = False) -> str:
-        """PASS or FAIL, or whatever sby reported instead. `sources` maps folder -> files."""
+    def run(self, name: str, mode: str, sources: dict, script: list, vcd: bool = False, options: tuple = ()) -> str:
+        """PASS or FAIL, or whatever sby reported instead. `sources` maps folder -> files and
+        `options` are further lines for the job's [options] section."""
         home = self.work / name
         listing = []
         for folder, files in sources.items():
@@ -324,7 +325,10 @@ class Prover:
                 (home / folder / file).write_text(text)
                 listing.append(f"{folder}/{file} {home / folder / file}")
         sections = {
-            "options": [f"mode {mode}", f"depth {self.job.depth}", f"timeout {self.job.timeout}", f"vcd {'on' if vcd else 'off'}"],
+            "options": [
+                f"mode {mode}", f"depth {self.job.depth}", f"timeout {self.job.timeout}",
+                f"vcd {'on' if vcd else 'off'}", *options,
+            ],  # fmt: skip
             "engines": [ENGINE],
             "script": script,
             "files": listing,
