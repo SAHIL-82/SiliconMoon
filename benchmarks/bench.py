@@ -1,5 +1,6 @@
 """Builds and runs the benchmarks, and finds their files.
 
+    python3 benchmarks/bench.py lint [NAME...]    Stage-0 lint of both variants, recorded for the governor
     python3 benchmarks/bench.py run [NAME...]     rebuild both variants and rewrite the FSTs
     python3 benchmarks/bench.py rca [NAME...]     find the root cause from the two FSTs
     python3 benchmarks/bench.py audit [NAME...]   judge every assertion in sva/ on both variants
@@ -145,6 +146,21 @@ class Bench:
             passing=self.fst(GOLDEN), failing=self.fst(SHIPPED), rtl=tuple(self.rtl(SHIPPED)),
             top=config["top"], clock=config["clock"],
         )  # fmt: skip
+
+
+def lint(names: list) -> int:
+    """Lints every design as a whole. Formal runs and regressions stay blocked until this passes."""
+    sys.path.append(str(HERE.parent / "core" / "hooks"))
+    import stage0_governor
+
+    toolchain.tool("verilator")
+    status = 0
+    for name in names:
+        bench = Bench(name)
+        for variant in (GOLDEN, SHIPPED):
+            print(f"{name}/{variant}", flush=True)
+            status |= stage0_governor.lint([str(p) for p in bench.rtl(variant)], bench.config["top"], [], [])
+    return status
 
 
 def run(names: list) -> int:
@@ -353,6 +369,7 @@ def main(argv: list) -> int:
     parser = argparse.ArgumentParser(description="SiliconMoon RTL benchmarks")
     commands = parser.add_subparsers(required=True)
     for action, purpose in (
+        (lint, "Stage-0 lint of both variants, recorded for the governor"),
         (run, "rebuild both variants and rewrite their FSTs"),
         (rca, "find the root cause from the two FSTs"),
         (audit, "judge every assertion on both variants"),

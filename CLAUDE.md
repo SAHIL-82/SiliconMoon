@@ -2,7 +2,7 @@ Build a vendor-neutral, air-gap-ready agentic harness compatible with both **Cla
 1. `engines/wave_rca/`: License-free FST waveform RCA (`Tencent/wave-mcp` + Verilator) & SVA Formal Sign-Off Firewall (`SymbiYosys` reachability + RTL mutation-kill auditor).
 2. `engines/cpu_formal/`: Compositional assume-guarantee formal proof graph + CEGAR loop + deterministic Python Trusted Computing Base (TCB) verifier over pipelined RISC-V RTL.
 3. `engines/accel_opt/`: Two-loop autonomous GPU/TPU kernel & microarchitecture optimizer (fast local yardsticks + clean-room drift detector + Victory Auditor).
-4. `engines/ppa_postsilicon/`: Shift-left Yosys/OpenSTA PPA proxy + Post-Silicon JTAG/trace-buffer to RTL driver correlator.
+4. `engines/ppa_postsilicon/`: Shift-left Yosys PPA proxy (area and logic depth, before placement) + Post-Silicon JTAG/trace-buffer to RTL driver correlator.
 
 ## Non-Negotiable Engineering Invariants
 - **Read-Only Referees:** Agents must NEVER modify files under `**/golden_ref/**`, `**/scoreboards/**`, or `**/formal/constraints/**`. Enforced via fail-closed `PreToolUse` hooks that deny in each host's own dialect: exit code 2 on Claude Code; exit code 0 with `{"decision": "deny"}` on stdout on Antigravity, which ignores a non-zero exit and lets the call through.
@@ -16,7 +16,12 @@ Build a vendor-neutral, air-gap-ready agentic harness compatible with both **Cla
 - `core/okf/` — Open Knowledge Format schema validator & provenance tracker
 - `engines/` — The 4 pluggable silicon engines (`wave_rca`, `cpu_formal`, `accel_opt`, `ppa_postsilicon`)
 - `benchmarks/` — Reproducible CPU, GPU, and TPU RTL/kernel targets with injected silicon bugs
-- `mcp-app/` — Antigravity interactive MCP App (`file` `.fst` viewer, `aux_pane` dashboard, inline RCA cards)
-- `eval/` — Automated A/B ablation harness (Raw Agent vs. SiliconMoon)
-- Lint & unit tests: `pytest -q`
-- Benchmark suite: `python eval/run_benchmark.py`
+- `mcp-app/` — MCP App: one dashboard with 4 tabs (waveform RCA & SVA firewall, CPU formal proof, GPU/TPU optimization, PPA & post-silicon & receipts). Waveforms are inspected in its first tab. Also `--preview`, `--walkthrough` and `--register`
+- `eval/` — Automated A/B ablation harness: the same inputs without and with the harness; it runs no language model
+
+## Commands
+Run `make setup` once in every clone; it writes this checkout's paths into the MCP configs.
+- Stage-0 lint of all benchmark RTL: `make lint` (agents need it before the benchmark suite)
+- Unit tests: `make test`
+- Benchmark suite: `make benchmark`, or `.venv/bin/python3 eval/run_benchmark.py --only SECTION...`. The tables in `README.md` are generated: `make benchmark ARGS=--readme`
+- Dashboard: `make -j3 reports`, then `make dashboard`

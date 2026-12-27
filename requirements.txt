@@ -1,0 +1,6 @@
+# Needs Python 3.12 or later. The hooks and the OKF validator in core/ use the standard library only.
+wave-mcp==1.1.1
+pyslang==12.3.0
+mcp==2.4.1
+cryptography==51.0.1
+pytest==9.2.0
